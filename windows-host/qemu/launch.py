@@ -68,6 +68,8 @@ def qemu_args(args, rt):
         '-drive', f'if=pflash,format=raw,unit=1,file={VARS}',
         '-drive', f'if=none,id=osdisk,format=qcow2,file={OVERLAY}',
         '-device', 'ide-hd,drive=osdisk,bus=ide.0',
+        '-vga', 'none',
+        '-device', f'VGA,addr=01.0,edid=on,xres={int(args.res.lower().split("x", 1)[0])},yres={int(args.res.lower().split("x", 1)[1])},vgamem_mb=64',
         '-netdev', netdev,
         '-device', nic_dev,
         '-qmp', f'tcp:127.0.0.1:{args.qmp_port},server=on,wait=off',
@@ -105,6 +107,8 @@ def main():
     parser.add_argument('--stealth', action='store_true',
                         help='Use custom-11.1.3 with WHPX hyperv=off, hypervisor=off, +aes, Acer SMBIOS, and Intel MAC.')
     parser.add_argument('--memory', type=int, default=6144, help='Guest RAM in MiB (default 6144 / 6 GiB).')
+    parser.add_argument('--res', default='1920x1080',
+                        help='Default VGA EDID resolution WxH (default: 1920x1080).')
     parser.add_argument('--cpu-brand', default=None,
                         help='Optional explicit CPU brand (printable ASCII, up to 48 bytes, no comma).')
     parser.add_argument('--ssh-port', type=int, default=2223)
@@ -123,6 +127,13 @@ def main():
     if args.cpu_brand is not None:
         if not args.cpu_brand.strip() or len(args.cpu_brand) > 48 or ',' in args.cpu_brand or any(ord(c) < 32 or ord(c) > 126 for c in args.cpu_brand):
             parser.error('CPU brand must contain 1..48 printable ASCII characters and no comma.')
+    try:
+        rw_s, rh_s = args.res.lower().split('x', 1)
+        rw, rh = int(rw_s), int(rh_s)
+    except ValueError:
+        parser.error('Resolution --res must be in WxH format (e.g. 1920x1080).')
+    if not (640 <= rw <= 3840 and 480 <= rh <= 2160):
+        parser.error('Resolution --res must have width in 640..3840 and height in 480..2160.')
     if args.memory < 2048 or not 1 <= args.ssh_port <= 65535 or not 1 <= args.qmp_port <= 65535:
         parser.error('Memory must be at least 2048 MiB; ports must be in 1..65535.')
     if args.ssh_port == args.qmp_port:
