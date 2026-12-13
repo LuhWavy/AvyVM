@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="utf-8"?>
+<domain type='kvm' xmlns:qemu='http://libvirt.org/schemas/domain/qemu/1.0'>
+  <!-- Primary Tier-1 Stealth Template: Optimized Windows 10 (22H2 / IoT Enterprise LTSC)
+       Tuned for minimum latency, zero virtualization artifacts, and full VMP 3.x+ stealth.
+       Optional Secure Boot & vTPM 2.0 are omitted by default on Win10 to eliminate swtpm
+       EK-certificate surface (see optional commented block below if needed). -->
+  <name>win10-stealth-desktop</name>
+  <uuid>4d7f91c2-8a3b-4e65-9c12-7e3a5b9d1f08</uuid>
+  <memory unit='GiB'>16</memory>
+  <currentMemory unit='GiB'>16</currentMemory>
+
+  <!-- Static 1G hugepages + locked RAM for deterministic bare-metal latency -->
+  <memoryBacking>
+    <hugepages/>
+    <nosharepages/>
+    <locked/>
+  </memoryBacking>
+
+  <!-- 1:1 pinned vCPUs on isolated Intel cores (host CPUs 4-7 + SMT siblings 12-15) -->
+  <vcpu placement='static'>8</vcpu>
+  <iothreads>1</iothreads>
+  <cputune>
+    <vcpupin vcpu='0' cpuset='4'/>
+    <vcpupin vcpu='1' cpuset='12'/>
+    <vcpupin vcpu='2' cpuset='5'/>
+    <vcpupin vcpu='3' cpuset='13'/>
+    <vcpupin vcpu='4' cpuset='6'/>
+    <vcpupin vcpu='5' cpuset='14'/>
+    <vcpupin vcpu='6' cpuset='7'/>
+    <vcpupin vcpu='7' cpuset='15'/>
+    <emulatorpin cpuset='0-1'/>
+    <iothreadpin iothread='1' cpuset='2-3'/>
+    <vcpusched vcpus='0-7' scheduler='fifo' priority='1'/>
+    <iothreadsched iothreads='1' scheduler='fifo' priority='1'/>
+  </cputune>
+
+  <!-- Authentic non-placeholder ASUS ROG STRIX Z790-E SMBIOS (Types 0, 1, 2, 3, 11) -->
+  <sysinfo type='smbios'>
+    <bios>
+      <entry name='vendor'>American Megatrends Inc.</entry>
+      <entry name='version'>2401</entry>
+      <entry name='date'>08/14/2024</entry>
+      <entry name='release'>5.27</entry>
+    </bios>
+    <system>
+      <entry name='manufacturer'>ASUSTeK COMPUTER INC.</entry>
+      <entry name='product'>ROG STRIX Z790-E GAMING WIFI</entry>
+      <entry name='version'>Rev 1.02</entry>
+      <entry name='serial'>R8M0KC142897B4A</entry>
+      <entry name='uuid'>4d7f91c2-8a3b-4e65-9c12-7e3a5b9d1f08</entry>
+      <entry name='sku'>90MB1CL0-M0EAY0</entry>
+      <entry name='family'>ROG STRIX</entry>
+    </system>
+    <baseBoard>
+      <entry name='manufacturer'>ASUSTeK COMPUTER INC.</entry>
+      <entry name='product'>ROG STRIX Z790-E GAMING WIFI</entry>
+      <entry name='version'>Rev 1.02</entry>
+      <entry name='serial'>230912345601234</entry>
+      <entry name='asset'>MB-Z790E-004819</entry>
+      <entry name='location'>Chassis Slot 0</entry>
+    </baseBoard>
+    <chassis>
+      <entry name='manufacturer'>ASUSTeK COMPUTER INC.</entry>
+      <entry name='version'>Rev 1.0</entry>
+      <entry name='serial'>CS-230912345601</entry>
+      <entry name='asset'>AT-230912345601</entry>
+      <entry name='sku'>ATX-TOWER-01</entry>
+    </chassis>
+    <oemStrings>
+      <entry>ASUS_MB_Z790E_WIFI_REV102</entry>
+    </oemStrings>
+  </sysinfo>
+
+  <os>
+    <type arch='x86_64' machine='pc-q35-9.2'>hvm</type>
+    <!-- Pure UEFI hardened OVMF built with SMM_REQUIRE=TRUE (no CSM -> zero FIRM Option ROM leaks).
+         secure='yes' is required for SMM pflash write protection when <smm state='on'/>;
+         UEFI Secure Boot on/off is controlled by using OVMF_VARS_clean.fd (off) vs OVMF_VARS_enrolled.fd (on). -->
+    <loader readonly='yes' secure='yes' type='pflash'>/usr/local/share/ovmf/OVMF_CODE_hardened.fd</loader>
+    <nvram>/var/lib/libvirt/qemu/nvram/win10-stealth-desktop_VARS.fd</nvram>
+    <smbios mode='sysinfo'/>
+    <acpi>
+      <table type='raw'>/var/lib/libvirt/files/oem-desktop-ssdt.aml</table>
+    </acpi>
+  </os>
+
+  <features>
+    <acpi/>
+    <apic/>
+    <kvm>
+      <hidden state='on'/>
+    </kvm>
+    <vmport state='off'/>
+    <smm state='on'/>
+    <ioapic driver='kvm'/>
+  </features>
+
+  <!-- Intel host-passthrough: clear CPUID.01h:ECX[31], invariant TSC, disable nested VMX -->
+  <cpu mode='host-passthrough' check='none' migratable='off'>
+    <topology sockets='1' dies='1' cores='4' threads='2'/>
+    <cache mode='passthrough'/>
+    <feature policy='disable' name='hypervisor'/>
+    <feature policy='require' name='invtsc'/>
+    <feature policy='disable' name='vmx'/>
+  </cpu>
+
+  <clock offset='localtime'>
+    <timer name='rtc' tickpolicy='catchup'/>
+    <timer name='pit' tickpolicy='delay'/>
+    <timer name='hpet' present='yes'/>
+    <timer name='tsc' present='yes' mode='native'/>
+  </clock>
+
+  <on_poweroff>destroy</on_poweroff>
+  <on_reboot>restart</on_reboot>
+  <on_crash>destroy</on_crash>
+
+  <pm>
+    <suspend-to-mem enabled='no'/>
+    <suspend-to-disk enabled='no'/>
+  </pm>
+
+  <devices>
+    <emulator>/usr/local/bin/qemu-system-x86_64</emulator>
+
+    <!-- VFIO-PCI Dedicated Physical NVMe SSD (native latency + real SMART/serial) -->
+    <hostdev mode='subsystem' type='pci' managed='yes'>
+      <driver name='vfio'/>
+      <source>
+        <address domain='0x0000' bus='0x04' slot='0x00' function='0x0'/>
+      </source>
+      <boot order='1'/>
+    </hostdev>
+
+    <!-- VFIO-PCI Discrete GPU + Companion HDMI/DP Audio (MSI-X capable) -->
+    <hostdev mode='subsystem' type='pci' managed='yes'>
+      <driver name='vfio'/>
+      <source>
+        <address domain='0x0000' bus='0x01' slot='0x00' function='0x0'/>
+      </source>
+    </hostdev>
+    <hostdev mode='subsystem' type='pci' managed='yes'>
+      <driver name='vfio'/>
+      <source>
+        <address domain='0x0000' bus='0x01' slot='0x00' function='0x1'/>
+      </source>
+    </hostdev>
+
+    <!-- VFIO-PCI Dedicated Physical USB 3.x xHCI Controller (zero emulated HID latency) -->
+    <hostdev mode='subsystem' type='pci' managed='yes'>
+      <driver name='vfio'/>
+      <source>
+        <address domain='0x0000' bus='0x08' slot='0x00' function='0x3'/>
+      </source>
+    </hostdev>
+
+    <!-- Intel e1000e (8086:10d3) with authentic Intel OUI MAC (3C:FD:FE) -->
+    <interface type='bridge'>
+      <mac address='3c:fd:fe:a4:7b:19'/>
+      <source bridge='br0'/>
+      <model type='e1000e'/>
+    </interface>
+
+    <!-- Optional vTPM 2.0 (not required for Windows 10 22H2 / LTSC; uncomment if needed):
+    <tpm model='tpm-crb'>
+      <backend type='emulator' version='2.0'/>
+    </tpm>
+    -->
+
+    <!-- Zero virtual display, balloon, tablet, sound, or paravirt channel devices -->
+    <video>
+      <model type='none'/>
+    </video>
+    <memballoon model='none'/>
+  </devices>
+
+  <!-- SMBIOS Type 4 (Processor) & Type 17 (DIMM) + disable ACPI PCIe hotplug AML -->
+  <qemu:commandline>
+    <qemu:arg value='-smbios'/>
+    <qemu:arg value='type=4,sock_pfx=LGA1700,manufacturer=Intel(R) Corporation,version=13th Gen Intel(R) Core(TM) i7-13700K,max-speed=5400,current-speed=3400,serial=BFEBFBFF000B0671,asset=CPU0-ASSET-13700K,part=BX8071513700K'/>
+    <qemu:arg value='-smbios'/>
+    <qemu:arg value='type=17,loc_pfx=Controller0-ChannelA-DIMM0,bank=BANK 0,manufacturer=Corsair,serial=1A4F89C2,asset=9876543210,part=CMK32GX5M2B6000C36,speed=6000'/>
+    <qemu:arg value='-global'/>
+    <qemu:arg value='ICH9-LPC.acpi-pci-hotplug-with-bridge-support=off'/>
+  </qemu:commandline>
+</domain>

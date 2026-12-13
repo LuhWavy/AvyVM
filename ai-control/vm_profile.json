@@ -1,0 +1,14 @@
+{
+  "backend": "virtualbox",
+  "vm_name": "Win10-LTSC-Stealth",
+  "ssh_host": "127.0.0.1",
+  "ssh_port": 2222,
+  "ssh_user": "Alex",
+  "ssh_key": "C:\\Users\\malek\\.gemini\\antigravity\\scratch\\undetected-vm\\ai-control\\keys\\vm_ed25519",
+  "debug_port": 5005,
+  "kdnet_port": 50000,
+  "vboxmanage": "C:\\Program Files\\Oracle\\VirtualBox\\VBoxManage.exe",
+  "virsh": "virsh",
+  "audit_exe": "C:\\Tools\\StealthVM\\vm-audit.exe",
+  "debug_tools_dir": "C:\\Tools\\Debug"
+}

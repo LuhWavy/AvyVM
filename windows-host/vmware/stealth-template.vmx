@@ -1,0 +1,115 @@
+# ==============================================================================
+# VMware Workstation 17.x Pro — Hardened Tier-2 Stealth .vmx Template
+# ==============================================================================
+#
+# USAGE:
+#   1. Power off the VM completely before editing its .vmx file.
+#   2. Prefer applying via .\Harden-VMwareVM.ps1 -VmxPath <path-to-vm.vmx>
+#      which backs up your .vmx, strips conflicting auto-generated keys, and
+#      validates MAC OUIs and disk controllers automatically.
+#   3. NEVER use "Easy Install" and NEVER install VMware Tools inside the guest.
+#   4. Disable Windows host VBS/HVCI (..\Disable-HostVBS.ps1) so VMware runs on
+#      native vmx86.sys VT-x instead of WHPX User-Mode Monitor (UMM).
+#
+# HONEST TIER-2 ARCHITECTURAL LIMITS (NOT defeated vs VMProtect 3.8+/3.9+):
+#   - PCI VEN_15AD&DEV_0405 (VMware SVGA II) and PCI bridges (15AD:0790/07A0)
+#     cannot be removed from the guest PCI bus in Workstation on Windows.
+#   - Unpatched RDTSC/CPUID VM-exit latency (~800-2,500 cycles natively;
+#     5,000-25,000+ under host VBS/UMM) exceeds bare-metal (~80-250 cycles).
+#   - For 100% VMP 3.8+/3.9+ stealth, deploy the Tier-1 Linux KVM + VFIO stack.
+# ==============================================================================
+
+# --- 0. Firmware (UEFI required for Windows 11 + vTPM) ---
+firmware = "efi"
+# Optional per-VM patched UEFI ROM (avoids modifying vmware-vmx.exe signatures):
+# Hardware version 20/21 (Workstation 17.x default):
+# efi20-64.filename = "EFI20-64.PATCHED.ROM"
+# Hardware version <= 19:
+# efi64.filename = "EFI64.PATCHED.ROM"
+# Legacy BIOS (only if firmware = "bios"):
+# bios440.filename = "BIOS.440.PATCHED.ROM"
+
+# --- 1. CPUID & Hypervisor Bit Suppression ---
+# Clears CPUID leaf 0x1 ECX[31] (Hypervisor Present) and hides leaf 0x40000000 ("VMwareVMware").
+hypervisor.cpuid.v0 = "FALSE"
+# Exposes Machine Check Exception (bare-metal parity) and disables VM Generation Counter ACPI device.
+mce.enable = "TRUE"
+vmGenCounter.enable = "FALSE"
+
+# --- 2. SMBIOS / DMI Host Reflection & OEM String Stripping ---
+# Clones physical host SMBIOS Type 0/1/2/3 fields and suppresses VMware's Type 11 OEM string
+# ("Welcome to the Virtual Machine").
+smbios.reflectHost = "TRUE"
+SMBIOS.noOEMStrings = "TRUE"
+board-id.reflectHost = "TRUE"
+hw.model.reflectHost = "TRUE"
+serialNumber.reflectHost = "TRUE"
+
+# --- 3. Backdoor I/O Port (0x5658 / 0x5659 "VMXh") & Isolation Hardening ---
+# Restricts guest-to-host VMware backdoor channel probed by Themida/Pafish/Al-Khaser/VMAware.
+# NOTE: Legacy binary-translation keys (monitor_control.disable_directexec, monitor_control.vt32)
+#       are obsolete in Workstation 17.x and intentionally omitted.
+monitor_control.restrict_backdoor = "TRUE"
+
+# Disables VMware Tools / Host-Guest RPC, clipboard, drag-and-drop, HGFS, Unity, and VIX.
+isolation.tools.getPtrLocation.disable = "TRUE"
+isolation.tools.setPtrLocation.disable = "TRUE"
+isolation.tools.setVersion.disable = "TRUE"
+isolation.tools.getVersion.disable = "TRUE"
+isolation.tools.copy.disable = "TRUE"
+isolation.tools.paste.disable = "TRUE"
+isolation.tools.dnd.disable = "TRUE"
+isolation.tools.hgfs.disable = "TRUE"
+isolation.tools.hgfsServerSet.disable = "TRUE"
+isolation.tools.vixMessage.disable = "TRUE"
+isolation.tools.setGUIOptions.enable = "FALSE"
+isolation.tools.ghi.autologon.disable = "TRUE"
+isolation.tools.ghi.launchmenu.change = "TRUE"
+isolation.tools.ghi.protocolhandler.info.disable = "TRUE"
+isolation.tools.ghi.trayicon.disable = "TRUE"
+isolation.tools.dispTopoChange.disable = "TRUE"
+isolation.tools.trashFolderState.disable = "TRUE"
+isolation.tools.unity.disable = "TRUE"
+isolation.tools.unity.push.update.disable = "TRUE"
+isolation.tools.unity.taskbar.disable = "TRUE"
+isolation.tools.unity.windowContents.disable = "TRUE"
+isolation.tools.unityActive.disable = "TRUE"
+isolation.tools.unityInterlockOperation.disable = "TRUE"
+isolation.tools.memSchedFakeSampleStats.disable = "TRUE"
+isolation.bios.bbs.disable = "TRUE"
+
+# Disable VMCI (PCI 15AD:0740) — eliminates one VMware PCI device completely.
+vmci0.present = "FALSE"
+
+# --- 4. Network Adapter — Intel e1000e (PCI 8086:10D3) + Authentic Static MAC OUI ---
+# NEVER use vmxnet3 (PCI 15AD:07B0) or VMware OUIs (00:05:69, 00:0C:29, 00:1C:14, 00:50:56).
+# Remove any auto-generated ethernet0.generatedAddress* lines when setting static MAC.
+ethernet0.present = "TRUE"
+ethernet0.virtualDev = "e1000e"
+ethernet0.addressType = "static"
+# checkMACAddress = "FALSE" is REQUIRED whenever assigning a non-VMware OUI static MAC!
+ethernet0.checkMACAddress = "FALSE"
+# Authentic consumer OUI (Killer/Intel; randomize last 3 octets, first octet must be even/unicast):
+ethernet0.address = "7C:D3:0A:42:9E:1B"
+
+# --- 5. Storage Controller & Disk Inquiry Spoofing ---
+# CRITICAL: Do NOT use nvme0 (hardcodes PCI 15AD:07F0 + "VMware Virtual NVMe Disk";
+#           nvme0:0.productID / serialNumber are ignored by vmware-vmx.exe).
+# CRITICAL: Do NOT use pvscsi (PCI 15AD:07C0).
+# Use LSI Logic SAS (PCI 1000:0054) or SATA AHCI with spoofed inquiry strings:
+scsi0.present = "TRUE"
+scsi0.virtualDev = "lsisas1068"
+scsi0:0.present = "TRUE"
+scsi0:0.fileName = "Windows11.vmdk"
+scsi0:0.vendorID = "Samsung"
+scsi0:0.productID = "SSD 870 EVO 1TB"
+scsi0:0.serialNumber = "S5XNNS0R812345A"
+scsi0:0.virtualSSD = "TRUE"
+# Suppresses VMware-prefixed disk UUID inquiry (VPD page 0x83):
+disk.enableUUID = "FALSE"
+
+# --- 6. Display (SVGA) ---
+# NOTE: No svga.* directive can hide PCI Vendor ID 0x15AD:0x0405 on Windows Workstation.
+svga.present = "TRUE"
+svga.autodetect = "FALSE"
+svga.vramSize = "268435456"

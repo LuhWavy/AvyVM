@@ -1,0 +1,5 @@
+# Never commit local private SSH keys or local guest passwords
+vm_ed25519
+*.local.txt
+*.key
+*.pem

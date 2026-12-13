@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "undetected-vm": {
+      "command": "python",
+      "args": [
+        "C:\\Users\\malek\\.gemini\\antigravity\\scratch\\undetected-vm\\ai-control\\vm_mcp_server.py"
+      ],
+      "env": {
+        "VM_PROFILE": "C:\\Users\\malek\\.gemini\\antigravity\\scratch\\undetected-vm\\ai-control\\vm_profile.json"
+      }
+    }
+  }
+}

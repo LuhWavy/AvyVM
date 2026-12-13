@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8"?>
+<domain type='kvm' xmlns:qemu='http://libvirt.org/schemas/domain/qemu/1.0'>
+  <!-- Primary Tier-1 Stealth Template for Acer Predator PH315-52 (Helios 300):
+       Optimized Windows 10 (22H2 / IoT Enterprise LTSC) on Custom-Compiled Patched KVM/Q35
+       with NVIDIA RTX 2060 Mobile VFIO-PCI passthrough (4 multi-function PCI devices).
+       Optional Secure Boot & vTPM 2.0 are omitted by default for lowest overhead on Win10. -->
+  <name>win10-ph315-52-vfio</name>
+  <uuid>2f9a6c18-5e4d-4b73-8a91-3c6e2f8b4d10</uuid>
+  <!-- 10 GiB static 2M hugepages (5120 x 2M), leaving 6 GiB of 16 GiB RAM for Linux host -->
+  <memory unit='GiB'>10</memory>
+  <currentMemory unit='GiB'>10</currentMemory>
+
+  <memoryBacking>
+    <hugepages/>
+    <nosharepages/>
+    <locked/>
+  </memoryBacking>
+
+  <!-- Intel Core i7-9750H (6C/12T):
+       Pin 4 physical cores / 8 threads (host CPUs 2-5 + SMT siblings 8-11) to Win10 guest;
+       reserve 2 physical cores / 4 threads (host CPUs 0-1 + siblings 6-7) for Linux host -->
+  <vcpu placement='static'>8</vcpu>
+  <iothreads>1</iothreads>
+  <cputune>
+    <vcpupin vcpu='0' cpuset='2'/>
+    <vcpupin vcpu='1' cpuset='8'/>
+    <vcpupin vcpu='2' cpuset='3'/>
+    <vcpupin vcpu='3' cpuset='9'/>
+    <vcpupin vcpu='4' cpuset='4'/>
+    <vcpupin vcpu='5' cpuset='10'/>
+    <vcpupin vcpu='6' cpuset='5'/>
+    <vcpupin vcpu='7' cpuset='11'/>
+    <emulatorpin cpuset='0,6'/>
+    <iothreadpin iothread='1' cpuset='1,7'/>
+    <vcpusched vcpus='0-7' scheduler='fifo' priority='1'/>
+    <iothreadsched iothreads='1' scheduler='fifo' priority='1'/>
+  </cputune>
+
+  <!-- Authentic Acer Predator PH315-52 SMBIOS (compiled with patch-qemu-source.py -brand ACER:
+       6B OEM ACRSYS, 8B Table ACRPRDCT, 4B Creator INSY, Type 3 chassis 0x0A Notebook) -->
+  <sysinfo type='smbios'>
+    <bios>
+      <entry name='vendor'>Insyde Corp.</entry>
+      <entry name='version'>V1.12</entry>
+      <entry name='date'>07/28/2020</entry>
+      <entry name='release'>1.12</entry>
+    </bios>
+    <system>
+      <entry name='manufacturer'>Acer</entry>
+      <entry name='product'>Predator PH315-52</entry>
+      <entry name='version'>V1.12</entry>
+      <entry name='serial'>NHQ53AA0029410A1B23400</entry>
+      <entry name='uuid'>2f9a6c18-5e4d-4b73-8a91-3c6e2f8b4d10</entry>
+      <entry name='sku'>0000000000000001</entry>
+      <entry name='family'>Predator</entry>
+    </system>
+    <baseBoard>
+      <entry name='manufacturer'>CFL</entry>
+      <entry name='product'>Covini_CFS</entry>
+      <entry name='version'>V1.12</entry>
+      <entry name='serial'>NBQ5311001941098765432</entry>
+      <entry name='asset'>MB-PH315-52-00112</entry>
+      <entry name='location'>Chassis Slot 0</entry>
+    </baseBoard>
+    <chassis>
+      <entry name='manufacturer'>Acer</entry>
+      <entry name='version'>V1.12</entry>
+      <entry name='serial'>CS-PH315-52-9410</entry>
+      <entry name='asset'>AT-PH315-52-9410</entry>
+      <entry name='sku'>PH315-52-NOTEBOOK</entry>
+    </chassis>
+    <oemStrings>
+      <entry>AcerSystem_PH315_52_V112</entry>
+    </oemStrings>
+  </sysinfo>
+
+  <os>
+    <type arch='x86_64' machine='pc-q35-9.2'>hvm</type>
+    <!-- Pure UEFI hardened OVMF built with -brand ACER and SMM_REQUIRE=TRUE (no CSM -> zero FIRM Option ROM leaks).
+         secure='yes' is required for SMM pflash write protection when <smm state='on'/>;
+         UEFI Secure Boot on/off is controlled by using OVMF_VARS_clean.fd (off) vs OVMF_VARS_enrolled.fd (on). -->
+    <loader readonly='yes' secure='yes' type='pflash'>/usr/local/share/ovmf/OVMF_CODE_ph315_52.fd</loader>
+    <nvram>/var/lib/libvirt/qemu/nvram/win10-ph315-52_VARS.fd</nvram>
+    <smbios mode='sysinfo'/>
+    <!-- Laptop Optimus battery SSDT so NVIDIA RTX 2060 Mobile driver initializes cleanly -->
+    <acpi>
+      <table type='raw'>/var/lib/libvirt/files/ssdt-ph315-52-battery.aml</table>
+    </acpi>
+  </os>
+
+  <features>
+    <acpi/>
+    <apic/>
+    <kvm>
+      <hidden state='on'/>
+    </kvm>
+    <vmport state='off'/>
+    <smm state='on'/>
+    <ioapic driver='kvm'/>
+  </features>
+
+  <!-- Intel Coffee Lake-H (i7-9750H): host-passthrough, invariant TSC, hypervisor & vmx disabled -->
+  <cpu mode='host-passthrough' check='none' migratable='off'>
+    <topology sockets='1' dies='1' cores='4' threads='2'/>
+    <cache mode='passthrough'/>
+    <feature policy='disable' name='hypervisor'/>
+    <feature policy='require' name='invtsc'/>
+    <feature policy='disable' name='vmx'/>
+  </cpu>
+
+  <clock offset='localtime'>
+    <timer name='rtc' tickpolicy='catchup'/>
+    <timer name='pit' tickpolicy='delay'/>
+    <timer name='hpet' present='yes'/>
+    <timer name='tsc' present='yes' mode='native'/>
+  </clock>
+
+  <on_poweroff>destroy</on_poweroff>
+  <on_reboot>restart</on_reboot>
+  <on_crash>destroy</on_crash>
+
+  <pm>
+    <suspend-to-mem enabled='no'/>
+    <suspend-to-disk enabled='no'/>
+  </pm>
+
+  <devices>
+    <emulator>/usr/local/bin/qemu-system-x86_64</emulator>
+
+    <!-- Explicit Q35 PCIe Root Complex + non-hotplug Root Port for RTX 2060 multifunction group -->
+    <controller type='pci' index='0' model='pcie-root'/>
+    <controller type='pci' index='1' model='pcie-root-port'>
+      <model name='pcie-root-port'/>
+      <target chassis='1' port='0x10' hotplug='off'/>
+      <address type='pci' domain='0x0000' bus='0x00' slot='0x02' function='0x0'/>
+    </controller>
+
+    <!-- Low-latency raw NVMe LVM block volume on ICH9 SATA AHCI (8086:2922)
+         with cache='none' io='native' (or io='io_uring' on Linux 6.x) + Kingston model override -->
+    <disk type='block' device='disk'>
+      <driver name='qemu' type='raw' cache='none' io='native' discard='unmap'/>
+      <source dev='/dev/vg-stealth/win10-ph315-52'/>
+      <target dev='sda' bus='sata'/>
+      <serial>50026B768412A9E1</serial>
+      <alias name='ua-sata0'/>
+      <boot order='1'/>
+    </disk>
+
+    <!-- VFIO-PCI NVIDIA GeForce RTX 2060 Mobile (all 4 PCI functions, MSI-X capable):
+         - 0000:01:00.0  10de:1f11  NVIDIA GeForce RTX 2060 Mobile (HDMI / mDP external display)
+         - 0000:01:00.1  10de:10f9  NVIDIA High Definition Audio Controller
+         - 0000:01:00.2  10de:1ada  NVIDIA USB 3.10 Host Controller (xHCI)
+         - 0000:01:00.3  10de:1adb  NVIDIA USB Type-C UCSI Port Policy Controller
+         Host Linux desktop remains on Intel UHD Graphics 630 (8086:3e9b). -->
+    <hostdev mode='subsystem' type='pci' managed='yes'>
+      <driver name='vfio'/>
+      <source>
+        <address domain='0x0000' bus='0x01' slot='0x00' function='0x0'/>
+      </source>
+      <address type='pci' domain='0x0000' bus='0x01' slot='0x00' function='0x0' multifunction='on'/>
+    </hostdev>
+    <hostdev mode='subsystem' type='pci' managed='yes'>
+      <driver name='vfio'/>
+      <source>
+        <address domain='0x0000' bus='0x01' slot='0x00' function='0x1'/>
+      </source>
+      <address type='pci' domain='0x0000' bus='0x01' slot='0x00' function='0x1'/>
+    </hostdev>
+    <hostdev mode='subsystem' type='pci' managed='yes'>
+      <driver name='vfio'/>
+      <source>
+        <address domain='0x0000' bus='0x01' slot='0x00' function='0x2'/>
+      </source>
+      <address type='pci' domain='0x0000' bus='0x01' slot='0x00' function='0x2'/>
+    </hostdev>
+    <hostdev mode='subsystem' type='pci' managed='yes'>
+      <driver name='vfio'/>
+      <source>
+        <address domain='0x0000' bus='0x01' slot='0x00' function='0x3'/>
+      </source>
+      <address type='pci' domain='0x0000' bus='0x01' slot='0x00' function='0x3'/>
+    </hostdev>
+
+    <!-- Intel e1000e (8086:10d3) with authentic PH315-52 Killer/Rivet OUI MAC (7C:D3:0A) -->
+    <interface type='bridge'>
+      <mac address='7c:d3:0a:42:9e:1b'/>
+      <source bridge='br0'/>
+      <model type='e1000e'/>
+    </interface>
+
+    <!-- Optional vTPM 2.0 (not required for Windows 10 22H2 / LTSC; uncomment if needed):
+    <tpm model='tpm-crb'>
+      <backend type='emulator' version='2.0'/>
+    </tpm>
+    -->
+
+    <!-- Zero virtual video, balloon, tablet, sound, or paravirt channel devices -->
+    <video>
+      <model type='none'/>
+    </video>
+    <memballoon model='none'/>
+  </devices>
+
+  <!-- Override SATA AHCI drive model via libvirt 8.2+ frontend property override -->
+  <qemu:override>
+    <qemu:device alias='ua-sata0'>
+      <qemu:frontend>
+        <qemu:property name='model' type='string' value='KINGSTON SNV2S1000G'/>
+      </qemu:frontend>
+    </qemu:device>
+  </qemu:override>
+
+  <!-- SMBIOS Type 4 (i7-9750H) & Type 17 (SK Hynix DDR4-2667) + disable ACPI PCIe hotplug -->
+  <qemu:commandline>
+    <qemu:arg value='-smbios'/>
+    <qemu:arg value='type=4,sock_pfx=U3E1,manufacturer=Intel(R) Corporation,version=Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz,max-speed=4500,current-speed=2600,serial=BFEBFBFF000906EA,asset=CPU0-PH315-52,part=SRH49'/>
+    <qemu:arg value='-smbios'/>
+    <qemu:arg value='type=17,loc_pfx=ChannelA-DIMM0,bank=BANK 0,manufacturer=SK Hynix,serial=29410A1B,asset=9876543210,part=HMA81GS6JJR8N-VK,speed=2667'/>
+    <qemu:arg value='-global'/>
+    <qemu:arg value='ICH9-LPC.acpi-pci-hotplug-with-bridge-support=off'/>
+  </qemu:commandline>
+</domain>

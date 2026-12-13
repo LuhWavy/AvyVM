@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!--CC_TOKEN_META-->
+  <title>AvyVM — Control Center</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="/favicon.png" alt="" class="brand-icon">
+        <div class="brand-meta">
+          <div class="brand-name">AvyVM</div>
+          <div class="brand-sub">QEMU 11.1.3 WHPX</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" role="tablist" aria-label="Control Center sections">
+        <button class="nav-item active" data-view="overview" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Overview</span>
+        </button>
+        <button class="nav-item" data-view="files" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+          <span>Files &amp; Clipboard</span>
+        </button>
+        <button class="nav-item" data-view="debug" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>Stealth &amp; Debug</span>
+        </button>
+        <button class="nav-item" data-view="triage" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/><line x1="9" y1="11" x2="13" y2="11"/></svg>
+          <span>RE Triage &amp; Procs</span>
+        </button>
+        <button class="nav-item" data-view="snapshots" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+          <span>Snapshots</span>
+        </button>
+        <button class="nav-item" data-view="settings" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings &amp; AI</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="telemetry-row">
+          <span class="dot" id="sb-vm-dot"></span>
+          <span class="telemetry-label">VM</span>
+          <span class="telemetry-val mono" id="sb-vm-state">—</span>
+        </div>
+        <div class="telemetry-row">
+          <span class="dot" id="sb-ssh-dot"></span>
+          <span class="telemetry-label">SSH</span>
+          <span class="telemetry-val mono" id="sb-ssh-state">—</span>
+        </div>
+        <div class="telemetry-row">
+          <span class="dot" id="sb-clip-dot"></span>
+          <span class="telemetry-label">Clip Sync</span>
+          <span class="telemetry-val mono" id="sb-clip-state">Off</span>
+        </div>
+        <div class="sidebar-actions">
+          <button class="btn btn-ghost btn-xs" id="btn-refresh-all" type="button">Refresh</button>
+          <button class="btn btn-ghost btn-xs" id="btn-quit-app" type="button" title="Stop Control Center server">Exit App</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div>
+          <h1 class="view-title" id="view-title">Overview</h1>
+          <p class="view-sub" id="view-sub">Win10 IoT LTSC 2021 · AvyVM Malware Lab</p>
+        </div>
+        <div class="topbar-actions">
+          <div class="pill" id="pill-stealth">
+            <span class="dot"></span>
+            <span id="pill-stealth-text">Stealth Active</span>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-top-ssh" type="button">Open SSH Shell</button>
+          <button class="btn btn-primary btn-sm" id="btn-top-power" type="button">Start VM</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- VIEW 1: OVERVIEW -->
+        <section class="view active" id="view-overview">
+          <div class="stat-grid">
+            <div class="stat-card">
+              <div class="stat-label">Hypervisor State</div>
+              <div class="stat-value mono" id="ov-power">—</div>
+              <div class="stat-hint" id="ov-vm-name">Win10-LTSC-QEMU-Baseline</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Guest OpenSSH</div>
+              <div class="stat-value mono" id="ov-ssh">—</div>
+              <div class="stat-hint mono" id="ov-ssh-host">127.0.0.1:2223</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Profile Resources</div>
+              <div class="stat-value mono" id="ov-ram">6144 MiB</div>
+              <div class="stat-hint" id="ov-cpu">i7-9750H · WHPX</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Synced Snapshots</div>
+              <div class="stat-value mono" id="ov-snaps">—</div>
+              <div class="stat-hint">QCOW2 + UEFI Vars</div>
+            </div>
+          </div>
+
+          <div class="toolbar-card">
+            <div class="toolbar-group">
+              <button class="btn btn-primary btn-sm" data-lifecycle="start" type="button">Start VM</button>
+              <button class="btn btn-secondary btn-sm" data-lifecycle="reboot" type="button">Clean Reboot</button>
+              <button class="btn btn-secondary btn-sm" data-lifecycle="stop" data-acpi="true" type="button">Shut Down</button>
+              <button class="btn btn-danger btn-sm" data-lifecycle="stop" data-acpi="false" type="button">Force Power Off</button>
+            </div>
+            <div class="toolbar-group">
+              <button class="btn btn-secondary btn-sm" id="btn-ov-stealth-on" type="button">Stealth On</button>
+              <button class="btn btn-secondary btn-sm" id="btn-ov-clipsync" type="button">Clipboard Sync: Off</button>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>Live Framebuffer Display</h2>
+                  <p class="card-sub">Zero-footprint QMP display · Click to interact</p>
+                </div>
+                <div class="row gap-sm">
+                  <label class="toggle-inline">
+                    <input type="checkbox" id="chk-live-screen">
+                    <span>Auto (3s)</span>
+                  </label>
+                  <button class="btn btn-secondary btn-xs" id="btn-screen-refresh" type="button">Capture</button>
+                  <button class="btn btn-secondary btn-xs" id="btn-screen-save" type="button">Save PNG</button>
+                </div>
+              </div>
+              <div class="screen-stage" id="screen-stage">
+                <img id="screen-img" alt="VM Framebuffer Preview" class="hidden">
+                <div class="screen-placeholder" id="screen-empty">Click <strong>Capture</strong> to preview VM framebuffer</div>
+              </div>
+              <div class="hid-bar">
+                <input type="text" id="hid-type-input" class="input input-sm" placeholder="Type text via out-of-band QMP HID...">
+                <button class="btn btn-secondary btn-xs" id="btn-hid-send" type="button">Type</button>
+                <button class="btn btn-ghost btn-xs" data-key="enter" type="button">Enter</button>
+                <button class="btn btn-ghost btn-xs" data-key="esc" type="button">Esc</button>
+                <button class="btn btn-ghost btn-xs" data-key="win+r" type="button">Win+R</button>
+                <button class="btn btn-ghost btn-xs" data-key="ctrl+v" type="button">Ctrl+V</button>
+                <button class="btn btn-ghost btn-xs" data-key="ctrl+alt+del" type="button">Ctrl+Alt+Del</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>Session 1 App &amp; RE Launcher</h2>
+                  <p class="card-sub">Opens directly on your desktop inside the VM</p>
+                </div>
+              </div>
+              <div class="tool-launcher-grid">
+                <button class="tool-tile" data-gui="avyhook" type="button">
+                  <span class="tool-title">AVYHOOK (x64)</span>
+                  <span class="tool-sub mono">AVYHOOK.exe</span>
+                </button>
+                <button class="tool-tile" data-gui="avyhook32" type="button">
+                  <span class="tool-title">AVYHOOK (x32)</span>
+                  <span class="tool-sub mono">AVYHOOK32.exe</span>
+                </button>
+                <button class="tool-tile" data-gui="avyhook-die" type="button">
+                  <span class="tool-title">AVYHOOK DIE</span>
+                  <span class="tool-sub mono">AVYHOOK_die.exe</span>
+                </button>
+                <button class="tool-tile" data-gui="avyhook-pe" type="button">
+                  <span class="tool-title">AVYHOOK PE-bear</span>
+                  <span class="tool-sub mono">AVYHOOK_pe.exe</span>
+                </button>
+                <button class="tool-tile" data-gui="avyhook-mon" type="button">
+                  <span class="tool-title">AVYHOOK Monitor</span>
+                  <span class="tool-sub mono">AVYHOOK_mon.exe</span>
+                </button>
+                <button class="tool-tile" data-gui="avyhook-exp" type="button">
+                  <span class="tool-title">AVYHOOK Explorer</span>
+                  <span class="tool-sub mono">AVYHOOK_exp.exe</span>
+                </button>
+                <button class="tool-tile" data-gui="avyhook-net" type="button">
+                  <span class="tool-title">AVYHOOK Net</span>
+                  <span class="tool-sub mono">AVYHOOK_net.exe</span>
+                </button>
+                <button class="tool-tile" data-gui="brave" type="button">
+                  <span class="tool-title">Brave Browser</span>
+                  <span class="tool-sub mono">brave.exe</span>
+                </button>
+              </div>
+              <div class="divider"></div>
+              <div class="row space-between">
+                <div>
+                  <div class="mini-title">Quick AI Workspace</div>
+                  <div class="mini-sub mono">C:\Users\Alex\Desktop\ai work</div>
+                </div>
+                <button class="btn btn-secondary btn-xs" id="btn-jump-files" type="button">Open Explorer</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: FILES & CLIPBOARD -->
+        <section class="view" id="view-files">
+          <div class="two-col-files">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>AI Work File Explorer</h2>
+                  <p class="card-sub mono" id="ws-breadcrumb">C:\Users\Alex\Desktop\ai work</p>
+                </div>
+                <div class="row gap-sm">
+                  <button class="btn btn-ghost btn-xs" id="btn-ws-up" type="button">Up</button>
+                  <button class="btn btn-secondary btn-xs" id="btn-ws-mkdir" type="button">New Folder</button>
+                  <button class="btn btn-secondary btn-xs" id="btn-ws-refresh" type="button">Refresh</button>
+                </div>
+              </div>
+
+              <div class="dropzone" id="dropzone">
+                <input type="file" id="file-picker" multiple hidden>
+                <div class="dropzone-text">
+                  <strong>Drop files anywhere in this window</strong> or <button class="link-btn" id="btn-pick-file" type="button">browse host files</button>
+                  <span>Uploads to <code id="upload-target-label">ai work\Inbox</code> &amp; stages <code>Ctrl+V</code> in VM (or use <code>Desktop\VM-Drop</code>)</span>
+                </div>
+              </div>
+
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Size</th>
+                      <th>Modified (UTC)</th>
+                      <th class="right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ws-tbody">
+                    <tr><td colspan="4" class="muted">Switch to this tab or click Refresh to load.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="preview-box hidden" id="ws-preview-wrap">
+                <div class="row space-between mb-sm">
+                  <span class="mono mini-title" id="ws-preview-title">Preview</span>
+                  <div class="row gap-sm">
+                    <button class="btn btn-ghost btn-xs" id="btn-ws-prev-hex" type="button">Hex View</button>
+                    <button class="btn btn-ghost btn-xs" id="btn-ws-prev-close" type="button">Close</button>
+                  </div>
+                </div>
+                <pre class="code-box" id="ws-preview-body"></pre>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>Clipboard Bridge</h2>
+                  <p class="card-sub">Instant Session 1 text &amp; file sync + QMP fallback</p>
+                </div>
+                <span class="badge" id="clip-sync-badge">Sync Off</span>
+              </div>
+
+              <div class="col gap-md">
+                <div class="toolbar-wrap">
+                  <button class="btn btn-primary btn-xs" id="btn-clip-sync-toggle" type="button">Start Live Sync</button>
+                  <button class="btn btn-secondary btn-xs" id="btn-clip-h2v" type="button">Host &rarr; VM</button>
+                  <button class="btn btn-secondary btn-xs" id="btn-clip-v2h" type="button">VM &rarr; Host</button>
+                  <button class="btn btn-ghost btn-xs" id="btn-clip-qmp-type" type="button" title="Works even on login/lock screen">Type Host via QMP</button>
+                </div>
+
+                <div>
+                  <div class="row space-between mb-sm">
+                    <label class="mini-title" for="vm-clip-text">VM Session 1 Clipboard</label>
+                    <button class="btn btn-ghost btn-xs" id="btn-clip-read" type="button">Read VM</button>
+                  </div>
+                  <textarea id="vm-clip-text" class="textarea mono" rows="7" placeholder="Guest clipboard contents appear here..."></textarea>
+                  <div class="row right mt-sm">
+                    <button class="btn btn-secondary btn-sm" id="btn-clip-write" type="button">Write to VM Clipboard</button>
+                  </div>
+                </div>
+
+                <div class="info-note mono" id="clip-sync-info">Status: Idle</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: STEALTH & DEBUG -->
+        <section class="view" id="view-debug">
+          <div class="two-col">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>Stealth &amp; Remote Debug Server</h2>
+                  <p class="card-sub">Toggle dbgsrv.exe listener &amp; capture hypervisor RAM dumps</p>
+                </div>
+                <span class="badge" id="dbg-srv-badge">—</span>
+              </div>
+              <div class="col gap-md">
+                <div class="row gap-sm wrap">
+                  <button class="btn btn-primary btn-sm" id="btn-stealth-on" type="button">Stealth Mode On</button>
+                  <button class="btn btn-secondary btn-sm" id="btn-dbgsrv-start" type="button">Start dbgsrv (:5005)</button>
+                  <button class="btn btn-ghost btn-sm" id="btn-dbgsrv-stop" type="button">Stop dbgsrv</button>
+                  <button class="btn btn-secondary btn-sm" id="btn-ram-dump" type="button">QMP RAM Dump (.elf)</button>
+                </div>
+                <div class="copy-row">
+                  <code class="mono" id="windbg-remote-cmd">windbg.exe -premote tcp:server=127.0.0.1,port=5005</code>
+                  <button class="btn btn-ghost btn-xs" id="btn-copy-windbg" type="button">Copy</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>Benchmarks</h2>
+                  <p class="card-sub">Verify VM stealth &amp; anti-debug resilience live</p>
+                </div>
+              </div>
+              <div class="row gap-sm wrap mb-md">
+                <button class="btn btn-primary btn-sm" data-bench="vm-audit" type="button">Run vm-audit</button>
+                <button class="btn btn-secondary btn-sm" data-bench="anti-debug-audit" type="button">anti-debug-audit</button>
+                <button class="btn btn-secondary btn-sm" data-bench="al-khaser-dbg" type="button">Al-Khaser (Debug+Tools)</button>
+                <button class="btn btn-ghost btn-sm" data-bench="al-khaser-all" type="button">Al-Khaser Full</button>
+              </div>
+              <div id="bench-output" class="bench-box muted">Select a benchmark above to inspect results.</div>
+            </div>
+          </div>
+
+          <div class="card mt-lg">
+            <div class="card-head">
+              <div>
+                <h2>ScyllaHide Configurator</h2>
+                <p class="card-sub mono" id="sh-ini-path">scylla_hide.ini</p>
+              </div>
+              <div class="row gap-sm">
+                <select id="sh-profile-select" class="select input-sm"></select>
+                <button class="btn btn-secondary btn-xs" id="btn-sh-activate" type="button">Set Active Profile</button>
+                <button class="btn btn-primary btn-xs" id="btn-sh-save" type="button">Save Hook Options</button>
+              </div>
+            </div>
+            <div class="hook-grid" id="sh-hook-grid">
+              <div class="muted">Loading ScyllaHide options...</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: RE TRIAGE & PROCESSES -->
+        <section class="view" id="view-triage">
+          <div class="card mb-lg">
+            <div class="card-head">
+              <div>
+                <h2>Static Binary Triage (PE · DIE · Entropy · Strings)</h2>
+                <p class="card-sub">Analyze any binary inside the guest VM in one call</p>
+              </div>
+              <button class="btn btn-ghost btn-xs" id="btn-triage-notepad" type="button">Sample: notepad.exe</button>
+            </div>
+            <div class="row gap-sm mb-md">
+              <input type="text" id="triage-path-input" class="input mono" placeholder="C:\Users\Alex\Desktop\ai work\Inbox\sample.exe" value="C:\Windows\System32\notepad.exe">
+              <label class="toggle-inline"><input type="checkbox" id="chk-triage-floss"><span>Use FLOSS</span></label>
+              <button class="btn btn-primary btn-sm" id="btn-run-triage" type="button">Run Triage</button>
+            </div>
+            <div id="triage-result" class="triage-result hidden"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Live Guest Processes &amp; Sockets</h2>
+                <p class="card-sub">Inspect loaded DLLs (Listdlls64) or attach CDB non-invasively (-pv)</p>
+              </div>
+              <div class="row gap-sm">
+                <input type="text" id="proc-filter" class="input input-sm" placeholder="Filter process name...">
+                <button class="btn btn-secondary btn-xs" id="btn-proc-refresh" type="button">Refresh</button>
+              </div>
+            </div>
+            <div class="table-wrap proc-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>PID</th>
+                    <th>PPID</th>
+                    <th>Name</th>
+                    <th>RAM</th>
+                    <th>Path</th>
+                    <th class="right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="proc-tbody">
+                  <tr><td colspan="6" class="muted">Click Refresh to list guest processes.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div id="proc-detail-box" class="preview-box hidden">
+              <div class="row space-between mb-sm">
+                <span class="mini-title mono" id="proc-detail-title">Inspect</span>
+                <button class="btn btn-ghost btn-xs" id="btn-proc-detail-close" type="button">Close</button>
+              </div>
+              <pre class="code-box" id="proc-detail-body"></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: SNAPSHOTS -->
+        <section class="view" id="view-snapshots">
+          <div class="card mb-lg">
+            <div class="card-head">
+              <div>
+                <h2>Create Synced QCOW2 + UEFI Snapshot</h2>
+                <p class="card-sub">Offline QCOW2 snapshot paired automatically with <code>uefi-vars.fd</code></p>
+              </div>
+            </div>
+            <div class="row gap-sm wrap">
+              <input type="text" id="snap-name-input" class="input mono" placeholder="snapshot-name (e.g. before-sample-run)">
+              <input type="text" id="snap-desc-input" class="input" placeholder="Optional description">
+              <button class="btn btn-primary btn-sm" id="btn-snap-safe-take" type="button">Safe Snapshot (Stop &rarr; Snap &rarr; Start)</button>
+              <button class="btn btn-secondary btn-sm" id="btn-snap-take" type="button" title="VM must already be stopped">Take Offline Only</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Available Snapshots</h2>
+                <p class="card-sub">Restore / Delete require the VM to be stopped first</p>
+              </div>
+              <button class="btn btn-secondary btn-xs" id="btn-snap-refresh" type="button">Refresh</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Tag Name</th>
+                    <th>Created</th>
+                    <th>UEFI Vars Synced</th>
+                    <th class="right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="snap-tbody">
+                  <tr><td colspan="5" class="muted">Loading snapshots...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 6: SETTINGS & AI -->
+        <section class="view" id="view-settings">
+          <div class="two-col">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>VM Hardware &amp; Stealth Profile</h2>
+                  <p class="card-sub">Saved to <code>ai-control/vm_profile_qemu.json</code> (RAM/CPU changes apply next VM start)</p>
+                </div>
+              </div>
+              <form id="profile-form" class="col gap-md">
+                <div>
+                  <label class="mini-title">Guest Memory (MiB)</label>
+                  <div class="row gap-sm mt-xs">
+                    <input type="number" id="prof-mem" class="input mono" min="2048" step="512">
+                    <button class="btn btn-ghost btn-xs ram-pill" data-ram="4096" type="button">4 GB</button>
+                    <button class="btn btn-ghost btn-xs ram-pill" data-ram="6144" type="button">6 GB</button>
+                    <button class="btn btn-ghost btn-xs ram-pill" data-ram="8192" type="button">8 GB</button>
+                    <button class="btn btn-ghost btn-xs ram-pill" data-ram="10240" type="button">10 GB</button>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="mini-title" for="prof-cpu">CPU Model Brand (max 48 ASCII chars, no comma)</label>
+                  <input type="text" id="prof-cpu" class="input mono mt-xs" maxlength="48">
+                </div>
+
+                <div>
+                  <label class="mini-title" for="prof-aiwork">Guest AI Work Folder</label>
+                  <input type="text" id="prof-aiwork" class="input mono mt-xs">
+                </div>
+
+                <div class="grid-3">
+                  <div>
+                    <label class="mini-title" for="prof-ssh">SSH Port</label>
+                    <input type="number" id="prof-ssh" class="input mono mt-xs">
+                  </div>
+                  <div>
+                    <label class="mini-title" for="prof-qmp">QMP Port</label>
+                    <input type="number" id="prof-qmp" class="input mono mt-xs">
+                  </div>
+                  <div>
+                    <label class="mini-title" for="prof-dbg">Debug Forward</label>
+                    <input type="number" id="prof-dbg" class="input mono mt-xs">
+                  </div>
+                </div>
+
+                <div class="row gap-md wrap">
+                  <label class="toggle-inline"><input type="checkbox" id="prof-stealth"><span>Stealth Preset (WHPX hyperv=off)</span></label>
+                  <label class="toggle-inline"><input type="checkbox" id="prof-tablet"><span>USB Tablet Mouse Fix</span></label>
+                  <label class="toggle-inline"><input type="checkbox" id="prof-oem"><span>OEM ACPI + SMBIOS Tables</span></label>
+                </div>
+
+                <div class="row right">
+                  <button class="btn btn-primary btn-sm" type="submit">Save Profile Changes</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>AI MCP Server (v2.0.0 · 24 Tools)</h2>
+                  <p class="card-sub">Connect Antigravity, Claude, or any MCP client via stdio</p>
+                </div>
+                <button class="btn btn-secondary btn-xs" id="btn-copy-mcp" type="button">Copy MCP Config</button>
+              </div>
+              <pre class="code-box code-pre mb-md" id="mcp-snippet-box"></pre>
+              <div class="mcp-tool-list" id="mcp-tool-list"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Bottom Collapsible Activity Console -->
+      <footer class="console-bar">
+        <button class="console-toggle" id="btn-toggle-console" type="button">
+          <span class="mono">Activity Log</span>
+          <span class="muted" id="console-latest">Ready</span>
+        </button>
+        <div class="console-drawer hidden" id="console-drawer">
+          <pre class="console-lines mono" id="console-lines"></pre>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <div class="window-drop-overlay hidden" id="window-drop-overlay">
+    <div class="window-drop-card">
+      <div class="window-drop-title">Drop files to send to VM</div>
+      <div class="window-drop-sub">Uploads to <code>ai work\Inbox</code> and stages <code>Ctrl+V</code> inside the VM</div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toast-stack"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

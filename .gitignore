@@ -1,0 +1,56 @@
+# Virtual machine disk images, overlays, UEFI vars & ISOs (multi-GB / sensitive)
+windows-host/qemu/disk/
+windows-host/virtualbox/payload-cache/
+*.qcow2
+*.qcow2.*
+*.vdi
+*.vmdk
+*.vhdx
+*.iso
+*.fd
+*.rom
+*.ROM
+*.aml
+
+# Downloaded / compiled QEMU & analysis toolchains and native binaries
+windows-host/qemu/runtime/
+windows-host/qemu/runtime-stable/
+windows-host/qemu/downloads/
+windows-host/qemu/debug-downloads/
+windows-host/qemu-native/runtime-11.1.3/
+debug-audit/build/
+verification/build/
+*.exe
+*.dll
+*.dp64
+*.dp32
+*.pdb
+*.lib
+*.exp
+*.obj
+*.zip
+*.tar.xz
+*.sig
+
+# Private SSH keys, passwords & host runtime artifacts
+ai-control/keys/*
+!ai-control/keys/.gitignore
+*password*.txt
+*.key
+*.pem
+control-center/app-profile/
+control-center/.instance.json
+control-center/.tmp/
+windows-host/qemu/.auto_sync.lock
+windows-host/qemu/.auto_sync_status.json
+windows-host/qemu/.vm_drop_manifest.json
+windows-host/qemu/.qemu_drop_queue.jsonl
+guest-hardening/backups/
+
+# Python / OS / IDE caches
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.DS_Store
+Thumbs.db

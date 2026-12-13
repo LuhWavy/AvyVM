@@ -1,0 +1,79 @@
+{
+    "SchemaVersion":  "1.0",
+    "ExtractedAt":  "2026-12-12T16:36:48Z",
+    "Source":  {
+                   "RsmbBytes":  2965,
+                   "SmbiosVersion":  "3.0",
+                   "SmbiosStructures":  35,
+                   "Type0ExtByte2Hex":  "0x0D",
+                   "Type0VmBitSet":  false,
+                   "Redacted":  false
+               },
+    "BIOS":  {
+                 "Vendor":  "Insyde Corp.",
+                 "Version":  "V1.12",
+                 "ReleaseDate":  "07/28/2020",
+                 "ReleaseMajor":  1,
+                 "ReleaseMinor":  12,
+                 "FirmwareMajor":  1,
+                 "FirmwareMinor":  6
+             },
+    "System":  {
+                   "Vendor":  "Acer",
+                   "Product":  "Predator PH315-52",
+                   "Version":  "V1.12",
+                   "SerialNumber":  "NHQ54EM00101202D192600",
+                   "UUID":  "B7BF02F9-1B44-4B4B-9F0B-A2E3ADA7EBE3",
+                   "SKU":  "0000000000000000",
+                   "Family":  "Predator Helios 300"
+               },
+    "BaseBoard":  {
+                      "Vendor":  "CFL",
+                      "Product":  "Covini_CFS",
+                      "Version":  "V1.12",
+                      "SerialNumber":  "NBQ5411004009000E32600",
+                      "AssetTag":  "Type2 - Board Asset Tag",
+                      "LocationInChassis":  "Type2 - Board Chassis Location",
+                      "BoardType":  10
+                  },
+    "Chassis":  {
+                    "Vendor":  "Acer",
+                    "ChassisType":  10,
+                    "Version":  "Chassis Version",
+                    "SerialNumber":  "Chassis Serial Number",
+                    "AssetTag":  ""
+                },
+    "Processor":  {
+                      "Manufacturer":  "Intel(R) Corporation",
+                      "Version":  "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz",
+                      "Socket":  "U3E1"
+                  },
+    "OEMStrings":  [
+                       "Acer System",
+                       "OemString2",
+                       "OemString3",
+                       "OemString4",
+                       "OemString5",
+                       "01",
+                       "01",
+                       "OemString8",
+                       "01"
+                   ],
+    "ACPI":  {
+                 "SourceTable":  "FACP",
+                 "OemId":  "ACRSYS",
+                 "OemIdRaw6Bytes":  "ACRSYS",
+                 "OemTableId":  "ACRPRDCT",
+                 "OemTableIdRaw8B":  "ACRPRDCT",
+                 "CreatorId":  "1025"
+             },
+    "Storage":  {
+                    "ModelNumber":  "ST1000LM049-2GH172",
+                    "SerialNumber":  "ZGS1KTZ2",
+                    "FirmwareRevision":  "ACM1"
+                },
+    "Network":  {
+                    "PrimaryAdapterName":  "Killer E2500 Gigabit Ethernet Controller",
+                    "AuthenticOUI":  "7C:D3:0A"
+                }
+}

@@ -1,0 +1,801 @@
+diff --git a/include/hw/acpi/aml-build.h b/include/hw/acpi/aml-build.h
+--- a/include/hw/acpi/aml-build.h
++++ b/include/hw/acpi/aml-build.h
+@@ -5,8 +5,8 @@
+ #include "hw/acpi/bios-linker-loader.h"
+ #include "hw/core/cpu.h"
+ 
+-#define ACPI_BUILD_APPNAME6 "BOCHS "
+-#define ACPI_BUILD_APPNAME8 "BXPC    "
++#define ACPI_BUILD_APPNAME6 "ACRSYS"
++#define ACPI_BUILD_APPNAME8 "ACRPRDCT"
+ 
+ #define ACPI_BUILD_TABLE_FILE "etc/acpi/tables"
+ #define ACPI_BUILD_RSDP_FILE "etc/acpi/rsdp"
+diff --git a/hw/acpi/aml-build.c b/hw/acpi/aml-build.c
+--- a/hw/acpi/aml-build.c
++++ b/hw/acpi/aml-build.c
+@@ -1758,7 +1758,7 @@
+     /* OEM Table ID */
+     build_append_padded_str(array, desc->oem_table_id, 8, '\0');
+     build_append_int_noprefix(array, 1, 4); /* OEM Revision */
+-    g_array_append_vals(array, ACPI_BUILD_APPNAME8, 4); /* Creator ID */
++    g_array_append_vals(array, "INSY", 4); /* Creator ID */
+     build_append_int_noprefix(array, 1, 4); /* Creator Revision */
+ }
++@@ -2488,7 +2488,7 @@
++     /* ACPI1.0: INT_MODEL, ACPI2.0+: Reserved */
++     build_append_int_noprefix(tbl, f->int_model /* Multiple APIC */, 1);
++     /* Preferred_PM_Profile */
++-    build_append_int_noprefix(tbl, 0 /* Unspecified */, 1);
+++    build_append_int_noprefix(tbl, 2 /* Mobile */, 1);
++     build_append_int_noprefix(tbl, f->sci_int, 2); /* SCI_INT */
++     build_append_int_noprefix(tbl, f->smi_cmd, 4); /* SMI_CMD */
++     build_append_int_noprefix(tbl, f->acpi_enable_cmd, 1); /* ACPI_ENABLE */
+ 
+diff --git a/hw/i386/x86.c b/hw/i386/x86.c
+--- a/hw/i386/x86.c
++++ b/hw/i386/x86.c
+@@ -366,8 +366,8 @@
+     x86ms->pit = ON_OFF_AUTO_AUTO;
+     x86ms->pic = ON_OFF_AUTO_AUTO;
+     x86ms->pci_irq_mask = ACPI_BUILD_PCI_IRQS;
+-    x86ms->oem_id = g_strndup(ACPI_BUILD_APPNAME6, 6);
+-    x86ms->oem_table_id = g_strndup(ACPI_BUILD_APPNAME8, 8);
++    x86ms->oem_id = g_strndup("ACRSYS", 6);
++    x86ms->oem_table_id = g_strndup("ACRPRDCT", 8);
+     x86ms->bus_lock_ratelimit = 0;
+     x86ms->above_4g_mem_start = 4 * GiB;
+ }
+diff --git a/hw/i386/acpi-build.c b/hw/i386/acpi-build.c
+--- a/hw/i386/acpi-build.c
++++ b/hw/i386/acpi-build.c
+@@ -1191,7 +1191,9 @@
+     /* create fw_cfg node, unconditionally */
+     {
+         scope = aml_scope("\\_SB.PCI0");
++#if 0 /* STEALTH_FWCFG_HIDDEN */
+         fw_cfg_add_acpi_dsdt(scope, x86ms->fw_cfg);
++#endif
+         aml_append(dsdt, scope);
+     }
+ 
+@@ -1722,8 +1724,7 @@
+  *
+  * Helpful to speedup Windows guests and ignored by others.
+  */
+-static void
+-build_waet(GArray *table_data, BIOSLinker *linker, const char *oem_id,
++static void __attribute__((unused)) build_waet(GArray *table_data, BIOSLinker *linker, const char *oem_id,
+            const char *oem_table_id)
+ {
+     AcpiTable table = { .sig = "WAET", .rev = 1, .oem_id = oem_id,
+@@ -2168,8 +2169,10 @@
+                        x86ms->oem_id, x86ms->oem_table_id, &pcms->cxl_devices_state);
+     }
+ 
++#if 0 /* STEALTH_WAET_DISABLED */
+     acpi_add_table(table_offsets, tables_blob);
+     build_waet(tables_blob, tables->linker, x86ms->oem_id, x86ms->oem_table_id);
++#endif
+ 
+     if (pcms->wdat_enabled == true) {
+         g_assert(pm.tco_io_base);
+diff --git a/hw/i386/fw_cfg.c b/hw/i386/fw_cfg.c
+--- a/hw/i386/fw_cfg.c
++++ b/hw/i386/fw_cfg.c
+@@ -76,8 +76,8 @@
+     int nr_e820;
+ 
+     if (pcmc->smbios_defaults) {
+-        /* These values are guest ABI, do not change */
+-        smbios_set_defaults("QEMU", mc->desc, mc->name);
++        /* Stealth WHPX profile defaults (Acer Predator PH315-52) */
++        smbios_set_defaults("Acer", "Predator PH315-52", "V1.12");
+     }
+ 
+     /* tell smbios about cpuid version and features */
+@@ -236,7 +236,7 @@
+     assert(fw_cfg_dma_enabled(fw_cfg));
+     io_size = ROUND_UP(FW_CFG_CTL_SIZE, 4) + sizeof(dma_addr_t);
+ 
+-    aml_append(dev, aml_name_decl("_HID", aml_string("QEMU0002")));
++    aml_append(dev, aml_name_decl("_HID", aml_string("PNP0C02")));
+ 
+     /* device present, functioning, decoding, not shown in UI */
+     aml_append(dev, aml_name_decl("_STA", aml_int(0xB)));
+diff --git a/hw/smbios/smbios.c b/hw/smbios/smbios.c
+--- a/hw/smbios/smbios.c
++++ b/hw/smbios/smbios.c
+@@ -579,12 +579,12 @@
+     t->bios_characteristics = cpu_to_le64(0x08); /* Not supported */
+     t->bios_characteristics_extension_bytes[0] = 0;
+ 
+-    t->bios_characteristics_extension_bytes[1] = 0x04; /* TCD/SVVP */
++    t->bios_characteristics_extension_bytes[1] = 0x0c; /* stealth: cleared VM bit 4 (0x10), kept 0x0C */ /* TCD/SVVP */
+     if (smbios_type0.uefi) {
+         t->bios_characteristics_extension_bytes[1] |= 0x08; /* |= UEFI */
+     }
+     if (smbios_type0.vm) {
+-        t->bios_characteristics_extension_bytes[1] |= 0x10; /* |= VM */
++        t->bios_characteristics_extension_bytes[1] &= ~0x10; /* stealth: clear VM bit 4 */ /* |= VM */
+     }
+ 
+     if (smbios_type0.have_major_minor) {
+@@ -656,7 +656,7 @@
+     SMBIOS_BUILD_TABLE_PRE(3, T3_BASE, true); /* required */
+ 
+     SMBIOS_TABLE_SET_STR(3, manufacturer_str, type3.manufacturer);
+-    t->type = 0x01; /* Other */
++    t->type = 0x0a; /* stealth: realistic chassis type */ /* Other */
+     SMBIOS_TABLE_SET_STR(3, version_str, type3.version);
+     SMBIOS_TABLE_SET_STR(3, serial_number_str, type3.serial);
+     SMBIOS_TABLE_SET_STR(3, asset_tag_number_str, type3.asset);
+@@ -709,9 +709,15 @@
+     t->current_speed = cpu_to_le16(type4.current_speed);
+     t->status = 0x41; /* Socket populated, CPU enabled */
+     t->processor_upgrade = 0x01; /* Other */
+-    t->l1_cache_handle = cpu_to_le16(0xFFFF); /* N/A */
+-    t->l2_cache_handle = cpu_to_le16(0xFFFF); /* N/A */
+-    t->l3_cache_handle = cpu_to_le16(0xFFFF); /* N/A */
++    if (usr_table_cnt > 0) {
++        t->l1_cache_handle = cpu_to_le16(0x0700);
++        t->l2_cache_handle = cpu_to_le16(0x0702);
++        t->l3_cache_handle = cpu_to_le16(0x0703);
++    } else {
++        t->l1_cache_handle = cpu_to_le16(0xFFFF); /* N/A */
++        t->l2_cache_handle = cpu_to_le16(0xFFFF); /* N/A */
++        t->l3_cache_handle = cpu_to_le16(0xFFFF); /* N/A */
++    }
+     SMBIOS_TABLE_SET_STR(4, serial_number_str, type4.serial);
+     SMBIOS_TABLE_SET_STR(4, asset_tag_number_str, type4.asset);
+     SMBIOS_TABLE_SET_STR(4, part_number_str, type4.part);
+@@ -1035,11 +1035,13 @@
+     SMBIOS_SET_DEFAULT(type2.version, version);
+     SMBIOS_SET_DEFAULT(type3.manufacturer, manufacturer);
+     SMBIOS_SET_DEFAULT(type3.version, version);
+-    SMBIOS_SET_DEFAULT(type4.sock_pfx, "CPU");
+-    SMBIOS_SET_DEFAULT(type4.manufacturer, manufacturer);
+-    SMBIOS_SET_DEFAULT(type4.version, version);
+-    SMBIOS_SET_DEFAULT(type17.loc_pfx, "DIMM");
+-    SMBIOS_SET_DEFAULT(type17.manufacturer, manufacturer);
++    SMBIOS_SET_DEFAULT(type4.sock_pfx, "U3E1");
++    SMBIOS_SET_DEFAULT(type4.manufacturer, "Intel(R) Corporation");
++    SMBIOS_SET_DEFAULT(type4.version, "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz");
++    SMBIOS_SET_DEFAULT(type17.loc_pfx, "ChannelA-DIMM");
++    SMBIOS_SET_DEFAULT(type17.manufacturer, "SK Hynix");
++    SMBIOS_SET_DEFAULT(type17.part, "HMA81GS6JJR8N-VK");
++    SMBIOS_SET_DEFAULT(type17.serial, "29410A1B");
+ }
+@@ -1112,10 +1118,11 @@
+ 
+     g_free(smbios_tables);
+     smbios_type4_count = 0;
+-    smbios_tables = g_memdup2(usr_blobs, usr_blobs_len);
+-    smbios_tables_len = usr_blobs_len;
+-    smbios_table_max = usr_table_max;
+-    smbios_table_cnt = usr_table_cnt;
++    smbios_tables = NULL;
++    smbios_tables_len = 0;
++    smbios_table_max = 0;
++    smbios_table_cnt = 0;
+ 
+     smbios_build_type_0_table();
+     smbios_build_type_1_table();
+@@ -1172,6 +1179,14 @@
+     smbios_build_type_32_table();
+     smbios_build_type_38_table();
+     smbios_build_type_41_table(errp);
++    if (usr_blobs && usr_blobs_len > 0) {
++        smbios_tables = g_realloc(smbios_tables, smbios_tables_len + usr_blobs_len);
++        memcpy(smbios_tables + smbios_tables_len, usr_blobs, usr_blobs_len);
++        smbios_tables_len += usr_blobs_len;
++        smbios_table_cnt += usr_table_cnt;
++        if (usr_table_max > smbios_table_max) {
++            smbios_table_max = usr_table_max;
++        }
++    }
+     smbios_build_type_127_table();
+ 
+     if (!smbios_check_type4_count(ms->smp.sockets, errp)) {
+ 
+ static void smbios_entry_point_setup(SmbiosEntryPointType ep_type)
+diff --git a/include/hw/pci/pci.h b/include/hw/pci/pci.h
+--- a/include/hw/pci/pci.h
++++ b/include/hw/pci/pci.h
+@@ -78,8 +78,8 @@
+ 
+ /* Red Hat / Qumranet (for QEMU) -- see pci-ids.txt */
+ #define PCI_VENDOR_ID_REDHAT_QUMRANET    0x1af4
+-#define PCI_SUBVENDOR_ID_REDHAT_QUMRANET 0x1af4
+-#define PCI_SUBDEVICE_ID_QEMU            0x1100
++#define PCI_SUBVENDOR_ID_REDHAT_QUMRANET 0x1025
++#define PCI_SUBDEVICE_ID_QEMU            0x1343
+ 
+ /* legacy virtio-pci devices */
+ #define PCI_DEVICE_ID_VIRTIO_NET         0x1000
+@@ -112,7 +112,7 @@
+ #define PCI_DEVICE_ID_REDHAT_PXB         0x0009
+ #define PCI_DEVICE_ID_REDHAT_BRIDGE_SEAT 0x000a
+ #define PCI_DEVICE_ID_REDHAT_PXB_PCIE    0x000b
+-#define PCI_DEVICE_ID_REDHAT_PCIE_RP     0x000c
++#define PCI_DEVICE_ID_REDHAT_PCIE_RP     0xa338
+ #define PCI_DEVICE_ID_REDHAT_XHCI        0x000d
+ #define PCI_DEVICE_ID_REDHAT_PCIE_BRIDGE 0x000e
+ #define PCI_DEVICE_ID_REDHAT_MDPY        0x000f
+diff --git a/hw/pci-bridge/gen_pcie_root_port.c b/hw/pci-bridge/gen_pcie_root_port.c
+--- a/hw/pci-bridge/gen_pcie_root_port.c
++++ b/hw/pci-bridge/gen_pcie_root_port.c
+@@ -1,7 +1,7 @@
+ /*
+  * Generic PCI Express Root Port emulation
+  *
+- * Copyright (C) 2017 Red Hat Inc
++ * Copyright (C) 2017 Intel Corporation Inc
+  *
+  * Authors:
+  *   Marcel Apfelbaum <marcel@redhat.com>
+@@ -141,8 +141,8 @@
+     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
+     PCIERootPortClass *rpc = PCIE_ROOT_PORT_CLASS(klass);
+ 
+-    k->vendor_id = PCI_VENDOR_ID_REDHAT;
+-    k->device_id = PCI_DEVICE_ID_REDHAT_PCIE_RP;
++    k->vendor_id = 0x8086;
++    k->device_id = 0xa338;
+     dc->desc = "PCI Express Root Port";
+     dc->vmsd = &vmstate_rp_dev;
+     device_class_set_props(dc, gen_rp_props);
+diff --git a/hw/audio/hda-codec.c b/hw/audio/hda-codec.c
+--- a/hw/audio/hda-codec.c
++++ b/hw/audio/hda-codec.c
+@@ -118,7 +118,7 @@
+ 
+ /* some defines */
+ 
+-#define QEMU_HDA_ID_VENDOR  0x1af4
++#define QEMU_HDA_ID_VENDOR  0x10ec
+ #define QEMU_HDA_PCM_FORMATS (AC_SUPPCM_BITS_16 |       \
+                               0x1fc /* 16 -> 96 kHz */)
+ #define QEMU_HDA_AMP_NONE    (0)
+diff --git a/hw/display/edid-generate.c b/hw/display/edid-generate.c
+--- a/hw/display/edid-generate.c
++++ b/hw/display/edid-generate.c
+@@ -394,10 +394,10 @@
+     /* =============== set defaults  =============== */
+ 
+     if (!info->vendor || strlen(info->vendor) != 3) {
+-        info->vendor = "RHT";
++        info->vendor = "AUO";
+     }
+     if (!info->name) {
+-        info->name = "QEMU Monitor";
++        info->name = "B156HAN08.2";
+     }
+     if (!info->prefx) {
+         info->prefx = 1280;
+@@ -449,7 +449,7 @@
+     uint16_t vendor_id = ((((info->vendor[0] - '@') & 0x1f) << 10) |
+                           (((info->vendor[1] - '@') & 0x1f) <<  5) |
+                           (((info->vendor[2] - '@') & 0x1f) <<  0));
+-    uint16_t model_nr = 0x1234;
++    uint16_t model_nr = 0x82ED;
+     uint32_t serial_nr = info->serial ? atoi(info->serial) : 0;
+     stw_be_p(edid +  8, vendor_id);
+     stw_le_p(edid + 10, model_nr);
+diff --git a/hw/ide/core.c b/hw/ide/core.c
+--- a/hw/ide/core.c
++++ b/hw/ide/core.c
+@@ -2649,20 +2649,20 @@
+         pstrcpy(s->drive_serial_str, sizeof(s->drive_serial_str), dev->serial);
+     } else {
+         snprintf(s->drive_serial_str, sizeof(s->drive_serial_str),
+-                 "QM%05d", s->drive_serial);
++                 "WKP5A9R%05d", s->drive_serial);
+     }
+     if (dev->model) {
+         pstrcpy(s->drive_model_str, sizeof(s->drive_model_str), dev->model);
+     } else {
+         switch (kind) {
+         case IDE_CD:
+-            strcpy(s->drive_model_str, "QEMU DVD-ROM");
++            strcpy(s->drive_model_str, "HL-DT-ST DVDRAM GUE1N");
+             break;
+         case IDE_CFATA:
+-            strcpy(s->drive_model_str, "QEMU MICRODRIVE");
++            strcpy(s->drive_model_str, "ST1000LM049-2GH172");
+             break;
+         default:
+-            strcpy(s->drive_model_str, "QEMU HARDDISK");
++            strcpy(s->drive_model_str, "ST1000LM049-2GH172");
+             break;
+         }
+     }
+diff --git a/hw/ide/atapi.c b/hw/ide/atapi.c
+--- a/hw/ide/atapi.c
++++ b/hw/ide/atapi.c
+@@ -786,8 +786,8 @@
+         buf[5] = 0;    /* reserved */
+         buf[6] = 0;    /* reserved */
+         buf[7] = 0;    /* reserved */
+-        padstr8(buf + 8, 8, "QEMU");
+-        padstr8(buf + 16, 16, "QEMU DVD-ROM");
++        padstr8(buf + 8, 8, "Seagate");
++        padstr8(buf + 16, 16, "HL-DT-ST DVDRAM GUE1N");
+         padstr8(buf + 32, 4, s->version);
+         idx = 36;
+     }
+diff --git a/hw/scsi/scsi-disk.c b/hw/scsi/scsi-disk.c
+--- a/hw/scsi/scsi-disk.c
++++ b/hw/scsi/scsi-disk.c
+@@ -2556,7 +2556,7 @@
+         s->version = g_strdup(QEMU_HW_VERSION);
+     }
+     if (!s->vendor) {
+-        s->vendor = g_strdup("QEMU");
++        s->vendor = g_strdup("Seagate ");
+     }
+     if (s->serial && strlen(s->serial) > MAX_SERIAL_LEN) {
+         error_setg(errp, "The serial number can't be longer than %d characters",
+@@ -2620,7 +2620,7 @@
+     s->qdev.blocksize = s->qdev.conf.logical_block_size;
+     s->qdev.type = TYPE_DISK;
+     if (!s->product) {
+-        s->product = g_strdup("QEMU HARDDISK");
++        s->product = g_strdup("ST1000LM049-2GH1");
+     }
+     scsi_realize(&s->qdev, errp);
+ }
+@@ -2647,7 +2647,7 @@
+     s->qdev.type = TYPE_ROM;
+     s->features |= 1 << SCSI_DISK_F_REMOVABLE;
+     if (!s->product) {
+-        s->product = g_strdup("QEMU CD-ROM");
++        s->product = g_strdup("DVDRAM GUE1N");
+     }
+     scsi_realize(&s->qdev, errp);
+ }
+diff --git a/hw/scsi/scsi-bus.c b/hw/scsi/scsi-bus.c
+--- a/hw/scsi/scsi-bus.c
++++ b/hw/scsi/scsi-bus.c
+@@ -696,8 +696,8 @@
+         r->buf[3] = 2 | 0x10; /* HiSup, response data format */
+         r->buf[4] = r->len - 5; /* Additional Length = (Len - 1) - 4 */
+         r->buf[7] = 0x10 | (r->req.bus->info->tcq ? 0x02 : 0); /* Sync, TCQ.  */
+-        memcpy(&r->buf[8], "QEMU    ", 8);
+-        memcpy(&r->buf[16], "QEMU TARGET     ", 16);
++        memcpy(&r->buf[8], "Seagate ", 8);
++        memcpy(&r->buf[16], "ST1000LM049     ", 16);
+         pstrcpy((char *) &r->buf[32], 4, QEMU_HW_VERSION);
+     }
+     return true;
+diff --git a/hw/nvme/ctrl.c b/hw/nvme/ctrl.c
+--- a/hw/nvme/ctrl.c
++++ b/hw/nvme/ctrl.c
+@@ -9268,7 +9268,7 @@
+     id->vid = cpu_to_le16(pci_get_word(pci_conf + PCI_VENDOR_ID));
+     id->ssvid = cpu_to_le16(pci_get_word(pci_conf + PCI_SUBSYSTEM_VENDOR_ID));
+     strpadcpy((char *)id->mn, sizeof(id->mn),
+-              n->params.model ? n->params.model : "QEMU NVMe Ctrl", ' ');
++              n->params.model ? n->params.model : "KINGSTON SNV2S1000G", ' ');
+     strpadcpy((char *)id->fr, sizeof(id->fr),
+               n->params.firmware_version ? n->params.firmware_version : QEMU_VERSION, ' ');
+     strpadcpy((char *)id->sn, sizeof(id->sn), n->params.serial, ' ');
+diff --git a/hw/usb/dev-hid.c b/hw/usb/dev-hid.c
+--- a/hw/usb/dev-hid.c
++++ b/hw/usb/dev-hid.c
+@@ -63,10 +63,10 @@
+ };
+ 
+ static const USBDescStrings desc_strings = {
+-    [STR_MANUFACTURER]     = "QEMU",
+-    [STR_PRODUCT_MOUSE]    = "QEMU USB Mouse",
+-    [STR_PRODUCT_TABLET]   = "QEMU USB Tablet",
+-    [STR_PRODUCT_KEYBOARD] = "QEMU USB Keyboard",
++    [STR_MANUFACTURER]     = "Chicony",
++    [STR_PRODUCT_MOUSE]    = "USB Optical Mouse",
++    [STR_PRODUCT_TABLET]   = "USB HID Digitizer",
++    [STR_PRODUCT_KEYBOARD] = "USB Keyboard",
+     [STR_SERIAL_COMPAT]    = "42",
+     [STR_CONFIG_MOUSE]     = "HID Mouse",
+     [STR_CONFIG_TABLET]    = "HID Tablet",
+@@ -805,7 +805,7 @@
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+     uc->realize        = usb_tablet_realize;
+-    uc->product_desc   = "QEMU USB Tablet";
++    uc->product_desc   = "USB HID Digitizer";
+     dc->vmsd = &vmstate_usb_ptr;
+     device_class_set_props(dc, usb_tablet_properties);
+     set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
+@@ -827,7 +827,7 @@
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+     uc->realize        = usb_mouse_realize;
+-    uc->product_desc   = "QEMU USB Mouse";
++    uc->product_desc   = "USB Optical Mouse";
+     dc->vmsd = &vmstate_usb_ptr;
+     device_class_set_props(dc, usb_mouse_properties);
+     set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
+@@ -850,7 +850,7 @@
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+     uc->realize        = usb_keyboard_realize;
+-    uc->product_desc   = "QEMU USB Keyboard";
++    uc->product_desc   = "USB Keyboard";
+     dc->vmsd = &vmstate_usb_kbd;
+     device_class_set_props(dc, usb_keyboard_properties);
+     set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
+diff --git a/hw/usb/dev-hub.c b/hw/usb/dev-hub.c
+--- a/hw/usb/dev-hub.c
++++ b/hw/usb/dev-hub.c
+@@ -104,8 +104,8 @@
+ };
+ 
+ static const USBDescStrings desc_strings = {
+-    [STR_MANUFACTURER] = "QEMU",
+-    [STR_PRODUCT]      = "QEMU USB Hub",
++    [STR_MANUFACTURER] = "Realtek",
++    [STR_PRODUCT]      = "USB 2.0 Hub",
+     [STR_SERIALNUMBER] = "314159",
+ };
+ 
+@@ -676,7 +676,7 @@
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+     uc->realize        = usb_hub_realize;
+-    uc->product_desc   = "QEMU USB Hub";
++    uc->product_desc   = "USB 2.0 Hub";
+     uc->usb_desc       = &desc_hub;
+     uc->find_device    = usb_hub_find_device;
+     uc->handle_reset   = usb_hub_handle_reset;
+diff --git a/hw/usb/dev-storage.c b/hw/usb/dev-storage.c
+--- a/hw/usb/dev-storage.c
++++ b/hw/usb/dev-storage.c
+@@ -47,8 +47,8 @@
+ };
+ 
+ static const USBDescStrings desc_strings = {
+-    [STR_MANUFACTURER] = "QEMU",
+-    [STR_PRODUCT]      = "QEMU USB HARDDRIVE",
++    [STR_MANUFACTURER] = "Kingston",
++    [STR_PRODUCT]      = "Ultra Fit USB 3.1",
+     [STR_SERIALNUMBER] = "1",
+     [STR_CONFIG_FULL]  = "Full speed config (usb 1.1)",
+     [STR_CONFIG_HIGH]  = "High speed config (usb 2.0)",
+@@ -590,7 +590,7 @@
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+-    uc->product_desc   = "QEMU USB MSD";
++    uc->product_desc   = "USB Mass Storage";
+     uc->usb_desc       = &desc;
+     uc->cancel_packet  = usb_msd_cancel_io;
+     uc->handle_attach  = usb_desc_attach;
+diff --git a/hw/usb/dev-audio.c b/hw/usb/dev-audio.c
+--- a/hw/usb/dev-audio.c
++++ b/hw/usb/dev-audio.c
+@@ -73,8 +73,8 @@
+ };
+ 
+ static const USBDescStrings usb_audio_stringtable = {
+-    [STRING_MANUFACTURER]       = "QEMU",
+-    [STRING_PRODUCT]            = "QEMU USB Audio",
++    [STRING_MANUFACTURER]       = "Realtek",
++    [STRING_PRODUCT]            = "USB Audio Device",
+     [STRING_SERIALNUMBER]       = "1",
+     [STRING_CONFIG]             = "Audio Configuration",
+     [STRING_USBAUDIO_CONTROL]   = "Audio Device",
+@@ -1004,7 +1004,7 @@
+     dc->vmsd          = &vmstate_usb_audio;
+     device_class_set_props(dc, usb_audio_properties);
+     set_bit(DEVICE_CATEGORY_SOUND, dc->categories);
+-    k->product_desc   = "QEMU USB Audio Interface";
++    k->product_desc   = "USB Audio Interface";
+     k->realize        = usb_audio_realize;
+     k->handle_reset   = usb_audio_handle_reset;
+     k->handle_control = usb_audio_handle_control;
+diff --git a/hw/usb/dev-network.c b/hw/usb/dev-network.c
+--- a/hw/usb/dev-network.c
++++ b/hw/usb/dev-network.c
+@@ -99,16 +99,16 @@
+ #define ETH_FRAME_LEN                   1514 /* Max. octets in frame sans FCS */
+ 
+ static const USBDescStrings usb_net_stringtable = {
+-    [STRING_MANUFACTURER]       = "QEMU",
+-    [STRING_PRODUCT]            = "RNDIS/QEMU USB Network Device",
+-    [STRING_ETHADDR]            = "400102030405",
+-    [STRING_DATA]               = "QEMU USB Net Data Interface",
+-    [STRING_CONTROL]            = "QEMU USB Net Control Interface",
+-    [STRING_RNDIS_CONTROL]      = "QEMU USB Net RNDIS Control Interface",
+-    [STRING_CDC]                = "QEMU USB Net CDC",
+-    [STRING_SUBSET]             = "QEMU USB Net Subset",
+-    [STRING_RNDIS]              = "QEMU USB Net RNDIS",
+-    [STRING_SERIALNUMBER]       = "1",
++    [STRING_MANUFACTURER]       = "Realtek",
++    [STRING_PRODUCT]            = "RNDIS USB Network Device",
++    [STRING_ETHADDR]            = "3c970e123456",
++    [STRING_DATA]               = "USB Net Data Interface",
++    [STRING_CONTROL]            = "USB Net Control Interface",
++    [STRING_RNDIS_CONTROL]      = "USB Net RNDIS Control Interface",
++    [STRING_CDC]                = "USB Net CDC",
++    [STRING_SUBSET]             = "USB Net Subset",
++    [STRING_RNDIS]              = "USB Net RNDIS",
++    [STRING_SERIALNUMBER]       = "48878997",
+ };
+ 
+ static const USBDescIface desc_iface_rndis[] = {
+@@ -717,7 +717,7 @@
+ 
+     /* mandatory */
+     case OID_GEN_VENDOR_DESCRIPTION:
+-        pstrcpy((char *)outbuf, outlen, "QEMU USB RNDIS Net");
++        pstrcpy((char *)outbuf, outlen, "USB RNDIS Net");
+         return strlen((char *)outbuf) + 1;
+ 
+     case OID_GEN_VENDOR_DRIVER_VERSION:
+@@ -1417,7 +1417,7 @@
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+     uc->realize        = usb_net_realize;
+-    uc->product_desc   = "QEMU USB Network Interface";
++    uc->product_desc   = "USB Network Interface";
+     uc->usb_desc       = &desc_net;
+     uc->handle_reset   = usb_net_handle_reset;
+     uc->handle_control = usb_net_handle_control;
+diff --git a/hw/usb/dev-serial.c b/hw/usb/dev-serial.c
+--- a/hw/usb/dev-serial.c
++++ b/hw/usb/dev-serial.c
+@@ -119,10 +119,10 @@
+ };
+ 
+ static const USBDescStrings desc_strings = {
+-    [STR_MANUFACTURER]    = "QEMU",
+-    [STR_PRODUCT_SERIAL]  = "QEMU USB SERIAL",
+-    [STR_PRODUCT_BRAILLE] = "QEMU USB BAUM BRAILLE",
+-    [STR_SERIALNUMBER]    = "1",
++    [STR_MANUFACTURER]    = "FTDI",
++    [STR_PRODUCT_SERIAL]  = "USB Serial Converter",
++    [STR_PRODUCT_BRAILLE] = "USB Braille Display",
++    [STR_SERIALNUMBER]    = "39344484",
+ };
+ 
+ static const USBDescIface desc_iface0 = {
+@@ -663,7 +663,7 @@
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+-    uc->product_desc   = "QEMU USB Serial";
++    uc->product_desc   = "USB Serial";
+     uc->usb_desc       = &desc_serial;
+     device_class_set_props(dc, serial_properties);
+ }
+@@ -683,7 +683,7 @@
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+-    uc->product_desc   = "QEMU USB Braille";
++    uc->product_desc   = "USB Braille";
+     uc->usb_desc       = &desc_braille;
+     device_class_set_props(dc, braille_properties);
+ }
+diff --git a/hw/usb/hcd-xhci-pci.c b/hw/usb/hcd-xhci-pci.c
+--- a/hw/usb/hcd-xhci-pci.c
++++ b/hw/usb/hcd-xhci-pci.c
+@@ -277,8 +277,8 @@
+ {
+     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
+ 
+-    k->vendor_id    = PCI_VENDOR_ID_REDHAT;
+-    k->device_id    = PCI_DEVICE_ID_REDHAT_XHCI;
++    k->vendor_id    = 0x8086;
++    k->device_id    = 0xa36d;
+     k->revision     = 0x01;
+ }
+ 
+diff --git a/hw/input/ps2.c b/hw/input/ps2.c
+--- a/hw/input/ps2.c
++++ b/hw/input/ps2.c
+@@ -1232,7 +1232,7 @@
+ };
+ 
+ static const QemuInputHandler ps2_keyboard_handler = {
+-    .name  = "QEMU PS/2 Keyboard",
++    .name  = "Standard PS/2 Keyboard",
+     .mask  = INPUT_EVENT_MASK_KEY,
+     .event = ps2_keyboard_event,
+ };
+@@ -1252,7 +1252,7 @@
+ }
+ 
+ static const QemuInputHandler ps2_mouse_handler = {
+-    .name  = "QEMU PS/2 Mouse",
++    .name  = "PS/2 Compatible Mouse",
+     .mask  = INPUT_EVENT_MASK_BTN | INPUT_EVENT_MASK_REL,
+     .event = ps2_mouse_event,
+     .sync  = ps2_mouse_sync,
+diff --git a/hw/input/hid.c b/hw/input/hid.c
+--- a/hw/input/hid.c
++++ b/hw/input/hid.c
+@@ -506,20 +506,20 @@
+ }
+ 
+ static const QemuInputHandler hid_keyboard_handler = {
+-    .name  = "QEMU HID Keyboard",
++    .name  = "USB HID Keyboard",
+     .mask  = INPUT_EVENT_MASK_KEY,
+     .event = hid_keyboard_event,
+ };
+ 
+ static const QemuInputHandler hid_mouse_handler = {
+-    .name  = "QEMU HID Mouse",
++    .name  = "USB HID Mouse",
+     .mask  = INPUT_EVENT_MASK_BTN | INPUT_EVENT_MASK_REL,
+     .event = hid_pointer_event,
+     .sync  = hid_pointer_sync,
+ };
+ 
+ static const QemuInputHandler hid_tablet_handler = {
+-    .name  = "QEMU HID Tablet",
++    .name  = "USB HID Tablet",
+     .mask  = INPUT_EVENT_MASK_BTN | INPUT_EVENT_MASK_ABS,
+     .event = hid_pointer_event,
+     .sync  = hid_pointer_sync,
+diff --git a/hw/input/virtio-input-hid.c b/hw/input/virtio-input-hid.c
+--- a/hw/input/virtio-input-hid.c
++++ b/hw/input/virtio-input-hid.c
+@@ -18,10 +18,10 @@
+ 
+ #include "standard-headers/linux/input.h"
+ 
+-#define VIRTIO_ID_NAME_KEYBOARD     "QEMU Virtio Keyboard"
+-#define VIRTIO_ID_NAME_MOUSE        "QEMU Virtio Mouse"
+-#define VIRTIO_ID_NAME_TABLET       "QEMU Virtio Tablet"
+-#define VIRTIO_ID_NAME_MULTITOUCH   "QEMU Virtio MultiTouch"
++#define VIRTIO_ID_NAME_KEYBOARD     "Standard Keyboard"
++#define VIRTIO_ID_NAME_MOUSE        "Standard Mouse"
++#define VIRTIO_ID_NAME_TABLET       "Standard Tablet"
++#define VIRTIO_ID_NAME_MULTITOUCH   "Standard MultiTouch"
+ 
+ /* ----------------------------------------------------------------- */
+ 
+diff --git a/target/i386/whpx/whpx-all.c b/target/i386/whpx/whpx-all.c
+--- a/target/i386/whpx/whpx-all.c
++++ b/target/i386/whpx/whpx-all.c
+@@ -2527,41 +2527,65 @@
+                 (UINT32 *)&reg_values[3].Reg32);
+ 
+             if (!whpx->hyperv_enlightenments_enabled) {
++                bool hide_hv = !(env->features[FEAT_1_ECX] & CPUID_EXT_HYPERVISOR);
+                 switch (vcpu->exit_ctx.CpuidAccess.Rax) {
+                 case 1:
+-                    reg_values[2].Reg64 |= CPUID_EXT_HYPERVISOR;
++                    if (hide_hv) {
++                        reg_values[2].Reg32 &= ~CPUID_EXT_HYPERVISOR;
++                    } else {
++                        reg_values[2].Reg64 |= CPUID_EXT_HYPERVISOR;
++                    }
+                     break;
+                 case 0x40000000:
+-                    /*
+-                     * Use vmware_cpuid_freq as a proxy to report VMware.
+-                     * This is to get the TSC/APIC frequency query functionality
+-                     * provided through vmport, as Linux doesn't use leaf
+-                     * 0x40000010 for getting those frequencies.
+-                     */
+-                    if (x86_cpu->vmware_cpuid_freq) {
+-                        reg_values[1].Reg64 = 0x40000010;
+-                        reg_values[4].Reg64 = 0x61774d56;
+-                        reg_values[2].Reg64 = 0x4d566572;
+-                        reg_values[3].Reg64 = 0x65726177;
+-                    } else {
+-                        /* report KVM otherwise if that's disabled */
+-                        reg_values[1].Reg64 = 0x40000001;
+-                        reg_values[4].Reg64 = 0x4b4d564b;
+-                        reg_values[2].Reg64 = 0x564b4d56;
+-                        reg_values[3].Reg64 = 0x4d;
++                case 0x40000001:
++                case 0x40000002:
++                case 0x40000003:
++                case 0x40000004:
++                case 0x40000005:
++                case 0x40000006:
++                case 0x40000010:
++                    if (hide_hv) {
++                        /*
++                         * Opt-in stealth (-accel whpx,hyperv=off -cpu ...,hypervisor=off):
++                         * emulate Intel SDM invalid-leaf fallback (MaxBasicLeaf).
++                         */
++                        cpu_x86_cpuid(env, env->cpuid_level, 0,
++                                      (UINT32 *)&reg_values[1].Reg32,
++                                      (UINT32 *)&reg_values[4].Reg32,
++                                      (UINT32 *)&reg_values[2].Reg32,
++                                      (UINT32 *)&reg_values[3].Reg32);
++                        break;
+                     }
+-                    break;
+-                case 0x40000001:
+-                    if (!x86_cpu->vmware_cpuid_freq) {
+-                        /* KVM reporting of X2APIC support */
+-                        reg_values[1].Reg64 = reg_values[4].Reg64 =
+-                            reg_values[2].Reg64 = 1 << 15;
+-                    }
+-                    break;
+-                case 0x40000010:
+-                    if (x86_cpu->vmware_cpuid_freq) {
+-                        reg_values[1].Reg64 = env->tsc_khz;
+-                        reg_values[4].Reg64 = env->apic_bus_freq / 1000; /* Hz to KHz */
++                    if (vcpu->exit_ctx.CpuidAccess.Rax == 0x40000000) {
++                        /*
++                         * Use vmware_cpuid_freq as a proxy to report VMware.
++                         * This is to get the TSC/APIC frequency query functionality
++                         * provided through vmport, as Linux doesn't use leaf
++                         * 0x40000010 for getting those frequencies.
++                         */
++                        if (x86_cpu->vmware_cpuid_freq) {
++                            reg_values[1].Reg64 = 0x40000010;
++                            reg_values[4].Reg64 = 0x61774d56;
++                            reg_values[2].Reg64 = 0x4d566572;
++                            reg_values[3].Reg64 = 0x65726177;
++                        } else {
++                            /* report KVM otherwise if that's disabled */
++                            reg_values[1].Reg64 = 0x40000001;
++                            reg_values[4].Reg64 = 0x4b4d564b;
++                            reg_values[2].Reg64 = 0x564b4d56;
++                            reg_values[3].Reg64 = 0x4d;
++                        }
++                    } else if (vcpu->exit_ctx.CpuidAccess.Rax == 0x40000001) {
++                        if (!x86_cpu->vmware_cpuid_freq) {
++                            /* KVM reporting of X2APIC support */
++                            reg_values[1].Reg64 = reg_values[4].Reg64 =
++                                reg_values[2].Reg64 = 1 << 15;
++                        }
++                    } else if (vcpu->exit_ctx.CpuidAccess.Rax == 0x40000010) {
++                        if (x86_cpu->vmware_cpuid_freq) {
++                            reg_values[1].Reg64 = env->tsc_khz;
++                            reg_values[4].Reg64 = env->apic_bus_freq / 1000; /* Hz to KHz */
++                        }
+                     }
+                     break;
+                 }
+@@ -2569,6 +2593,11 @@
+                 switch (vcpu->exit_ctx.CpuidAccess.Rax) {
+                 case 0x40000000:
+                 case 0x40000001:
++                case 0x40000002:
++                case 0x40000003:
++                case 0x40000004:
++                case 0x40000005:
++                case 0x40000006:
+                 case 0x40000010:
+                     reg_values[1].Reg64 = vcpu->exit_ctx.CpuidAccess.DefaultResultRax;
+                     reg_values[2].Reg64 = vcpu->exit_ctx.CpuidAccess.DefaultResultRcx;
+@@ -2645,6 +2674,18 @@
+             if (FAILED(hr)) {
+                 error_report("WHPX: Failed to set CpuidAccess state "
+                              " registers, hr=%08lx", hr);
++            } else if (!cpu_single_stepping(cpu) &&
++                       (vcpu->exit_ctx.VpContext.Rflags & TF_MASK)) {
++                /*
++                 * Architecturally deliver single-step #DB immediately after
++                 * intercepted CPUID so RIP lands on the next instruction.
++                 */
++                WHV_REGISTER_VALUE db_reg = {0};
++                db_reg.ExceptionEvent.EventPending = 1;
++                db_reg.ExceptionEvent.EventType = WHvX64PendingEventException;
++                db_reg.ExceptionEvent.DeliverErrorCode = 0;
++                db_reg.ExceptionEvent.Vector = EXCP01_DB;
++                whpx_set_reg(cpu, WHvRegisterPendingEvent, db_reg);
+             }
+             ret = 0;
+             break;
+@@ -3040,7 +3081,8 @@
+     WHV_PROCESSOR_PERFMON_FEATURES perfmon_features;
+ 
+     UINT32 cpuidExitList[] = {0x0, 0x1, 0x6, 0x7, 0xb, 0xd, 0x14, 0x24, 0x29, 0x1E,
+-        0x40000000, 0x40000001, 0x40000010, 0x80000000, 0x80000001,
++        0x40000000, 0x40000001, 0x40000002, 0x40000003, 0x40000004,
++        0x40000005, 0x40000006, 0x40000010, 0x80000000, 0x80000001,
+         0x80000002, 0x80000003, 0x80000004, 0x80000007, 0x80000008,
+         0x8000000A, 0x80000021, 0x80000022, 0xC0000000, 0xC0000001};
+ 

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "qemu-windows-baseline": {
+      "command": "python",
+      "args": [
+        "C:\\Users\\malek\\.gemini\\antigravity\\scratch\\undetected-vm\\ai-control\\vm_mcp_server.py",
+        "--profile",
+        "C:\\Users\\malek\\.gemini\\antigravity\\scratch\\undetected-vm\\ai-control\\vm_profile_qemu.json"
+      ]
+    }
+  }
+}
