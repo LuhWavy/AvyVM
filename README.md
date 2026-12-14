@@ -33,6 +33,12 @@ Deployed under `C:\Users\Alex\Tools\AVYHOOK\` inside the guest (with raw `x64dbg
 - **`control-center/`:** Minimalist dark-mode desktop launcher (`launch_app.pyw` -> chromeless Brave app + pure stdlib HTTP backend on loopback with `X-Control-Token` auth): live QMP framebuffer viewer, out-of-band QMP mouse/keyboard injection, Session 1 GUI launcher, full-window drag-and-drop workspace explorer, ScyllaHide profile editor, live benchmark runner, static PE/DIE/FLOSS triage, process/DLL/CDP inspection, RAM dumper, and QCOW2 + UEFI snapshot manager.
 - **`ai-control/vm_mcp_server.py` (`avyvm-control` v2.0.0):** 24 MCP tools for AI-assisted reverse engineering and VM orchestration.
 
+### 5. `AvyWiperShield v2.4` Safe Dynamic Debugging Suite (`tools/avy-wiper-shield/`)
+Built for safely analyzing and dynamically debugging **wiper-protected & VMProtect-packed malware** in real time without modifying a single target image byte (`vmp-crc` safe):
+- **`AvySafeLaunch.exe`:** Launches targets `CREATE_SUSPENDED` in Medium-IL (`SAFER_LEVELID_NORMALUSER`) or privilege-stripped `--admin` mode (permanently removing `SeShutdownPrivilege`, `SeLoadDriverPrivilege`, `SeBackupPrivilege`, `SeRestorePrivilege`, `SeManageVolumePrivilege`, `SeTakeOwnershipPrivilege`), injects `AvyWiperShield.dll` via Early-Bird APC before OEP, and supports `--pause` for `AVYHOOK`/`WinDbg` attach.
+- **`AvyWiperShield.dll` (up to 45 System-DLL Hooks):** Allows read-only `\\.\PhysicalDrive0` serial queries while blocking all raw disk writes & destructive disk IOCTLs; neutralizes `NtShutdownSystem`, `NtRaiseHardError`, `ExitWindowsEx`, `InitiateSystemShutdownEx`, self-truncation, and Telegram/ban exfiltration; captures plaintext HTTP/HTTPS across **WinHTTP + WinINet + Schannel (`libcurl`)**; scrubs `PEB->BeingDebugged`/`NtGlobalFlag`/heap flags; masks `DR0`–`DR7` in `NtGetContextThread`; clamps debugger-pause timing deltas (`--freeze-time`) in `GetTickCount64` & `RtlQueryPerformanceCounter`; and traces named sections/mutexes/debug strings (`--trace-ipc`).
+- **`AvyDllHarness.exe`:** DirectX 12 WARP (`ID3D12Device` + `IDXGISwapChain3`) host harness for safely analyzing internal DX12 DLLs without needing the target game installed. See [tools/avy-wiper-shield/README.md](tools/avy-wiper-shield/README.md).
+
 ---
 
 ## Verified Benchmark Summary
@@ -59,6 +65,7 @@ AvyVM/
 ├── docs/                        # Research, bypass matrix, WHPX analysis & empirical benchmark reports (01..09)
 ├── guest-hardening/             # Win10 PS 5.1 hardening, optimization & rollback modules
 ├── kvm-qemu/                    # Experimental Linux 6.x KVM/OVMF/VFIO patchers & XML templates
+├── tools/avy-wiper-shield/      # AvyWiperShield v2.4, AvySafeLaunch & AvyDllHarness (safe wiper/VMP dynamic debugging)
 ├── verification/                # Native C++20 24-check vm-audit suite & Python regression tests
 └── windows-host/                # QEMU WHPX launcher, snapshot_manager, avyhook/, deskbridge/, auto_sync.py, VBox/VMware/Hyper-V tools
 ```
