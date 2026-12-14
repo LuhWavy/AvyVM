@@ -98,9 +98,9 @@ AvyVM/
 - **Snapshots (VM must be stopped):**
   ```powershell
   rust-host\target\release\avyvm.exe snapshot list
-  rust-host\target\release\avyvm.exe snapshot restore avyvm-max-stealth-fast
+  rust-host\target\release\avyvm.exe snapshot restore avyvm-clean-max
   ```
 - **Shortcuts Inside VM:**
   - Unlock grabbed cursor: **`K+L`** (or `Ctrl+Alt+G`).
   - Drop host files onto the **AvyVM** window -> lands on VM `Desktop` + staged for `Ctrl+V`.
-  - Clean max-stealth + performance snapshot: **`avyvm-max-stealth-fast`**.
+  - Clean B6L-free max-stealth + performance snapshot: **`avyvm-clean-max`**.

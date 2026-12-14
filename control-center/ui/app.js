@@ -873,7 +873,7 @@
           <td class="mono">${esc(s.id || "—")}</td>
           <td class="mono"><strong>${esc(s.name)}</strong></td>
           <td class="mono">${esc(s.date || "—")}</td>
-          <td><span class="badge ${s.uefi_vars_synced ? "ok" : "warn"}">${s.uefi_vars_synced ? "Synced" : "No UEFI vars"}</span></td>
+          <td><span class="badge ${(s.uefi_vars_synced || s.vars_synced) ? "ok" : "warn"}">${(s.uefi_vars_synced || s.vars_synced) ? "Synced" : "No UEFI vars"}</span></td>
           <td class="right">
             <button class="btn btn-secondary btn-xs" data-snap-restore="${esc(s.name)}">Restore</button>
             <button class="btn btn-ghost btn-xs" data-snap-del="${esc(s.name)}">Delete</button>
