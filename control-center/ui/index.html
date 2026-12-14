@@ -10,12 +10,7 @@
   <link rel="stylesheet" href="/motion.css">
 </head>
 <body>
-  <div class="ambient-bg" aria-hidden="true">
-    <div class="ambient-orb orb-1"></div>
-    <div class="ambient-orb orb-2"></div>
-    <div class="ambient-orb orb-3"></div>
-    <div class="ambient-grid"></div>
-  </div>
+  <canvas id="bg-field" aria-hidden="true"></canvas>
   <div class="app-shell">
     <!-- Left Navigation Sidebar -->
     <aside class="sidebar">
@@ -86,11 +81,9 @@
           <p class="view-sub" id="view-sub">Win10 IoT LTSC 2021 · AvyVM Malware Lab</p>
         </div>
         <div class="topbar-actions">
-          <div class="rust-badge" title="Powered by native Rust Axum + QMP engine">
-            <svg class="ecg-svg" viewBox="0 0 36 14" aria-hidden="true">
-              <polyline class="ecg-path" points="0,7 8,7 11,2 15,12 19,4 22,7 36,7"/>
-            </svg>
-            <span>RUST CORE v2.0</span>
+          <div class="rust-badge mono" title="Native Rust Axum + QMP backend">
+            <span class="rust-led"></span>
+            <span>RUST 2.0</span>
           </div>
           <div class="pill" id="pill-stealth">
             <span class="dot"></span>

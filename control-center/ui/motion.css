@@ -1,93 +1,29 @@
-/* AvyVM Control Center — Motion & Animated Obsidian Glass System (60fps GPU-accelerated) */
+/* AvyVM Control Center — Monochrome Industrial Motion System
+ * Zero neon/AI gradients. Crisp graphite surfaces, damped CNC physics,
+ * and a cursor-reactive magnetic dot-matrix canvas background. */
 :root {
-  --accent: #38bdf8;
-  --accent-2: #a855f7;
-  --accent-3: #22c55e;
-  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-taut: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-snap: cubic-bezier(0.16, 1, 0.3, 1);
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-hover: rgba(255, 255, 255, 0.18);
+  --specular: rgba(255, 255, 255, 0.055);
 }
 
-/* 1. Ambient Animated Aurora + Micro-Grid Backdrop */
 body {
   position: relative;
   overflow: hidden;
-  background: #07070a;
+  background: #08080a;
 }
 
-.ambient-bg {
+/* Interactive cursor-reactive canvas backdrop */
+#bg-field {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
   z-index: 0;
   pointer-events: none;
-  overflow: hidden;
-}
-
-.ambient-orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(95px);
-  opacity: 0.22;
-  will-change: transform;
-}
-
-.ambient-orb.orb-1 {
-  width: 520px;
-  height: 520px;
-  top: -160px;
-  left: 14%;
-  background: radial-gradient(circle, rgba(56, 189, 248, 0.7), transparent 70%);
-  animation: orbFloat1 18s ease-in-out infinite alternate;
-}
-
-.ambient-orb.orb-2 {
-  width: 480px;
-  height: 480px;
-  bottom: -180px;
-  right: 8%;
-  background: radial-gradient(circle, rgba(168, 85, 247, 0.65), transparent 70%);
-  animation: orbFloat2 22s ease-in-out infinite alternate;
-}
-
-.ambient-orb.orb-3 {
-  width: 360px;
-  height: 360px;
-  top: 40%;
-  left: 55%;
-  background: radial-gradient(circle, rgba(34, 197, 94, 0.38), transparent 70%);
-  animation: orbFloat3 26s ease-in-out infinite alternate;
-}
-
-.ambient-grid {
-  position: absolute;
-  inset: -40px;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.024) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.024) 1px, transparent 1px);
-  background-size: 40px 40px;
-  mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 40%, transparent 100%);
-  animation: gridDrift 28s linear infinite;
-}
-
-@keyframes orbFloat1 {
-  0%   { transform: translate3d(0, 0, 0) scale(1); }
-  50%  { transform: translate3d(70px, 45px, 0) scale(1.12); }
-  100% { transform: translate3d(-40px, 90px, 0) scale(0.95); }
-}
-
-@keyframes orbFloat2 {
-  0%   { transform: translate3d(0, 0, 0) scale(1); }
-  50%  { transform: translate3d(-90px, -50px, 0) scale(1.14); }
-  100% { transform: translate3d(40px, -100px, 0) scale(0.92); }
-}
-
-@keyframes orbFloat3 {
-  0%   { transform: translate3d(0, 0, 0) scale(0.95); }
-  100% { transform: translate3d(-110px, 60px, 0) scale(1.18); }
-}
-
-@keyframes gridDrift {
-  0%   { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(40px, 40px, 0); }
+  display: block;
 }
 
 .app-shell {
@@ -95,34 +31,35 @@ body {
   z-index: 1;
 }
 
-/* 2. Frosted Obsidian Glass Surfaces */
+/* Frosted matte-graphite surfaces (lets the interactive dot field breathe behind cards) */
 .sidebar {
-  background: rgba(10, 10, 14, 0.78);
-  backdrop-filter: blur(22px) saturate(140%);
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(11, 11, 13, 0.80);
+  backdrop-filter: blur(14px);
+  border-right: 1px solid var(--hairline);
 }
 
 .topbar {
-  background: rgba(10, 10, 14, 0.68);
-  backdrop-filter: blur(20px) saturate(140%);
+  background: rgba(10, 10, 12, 0.72);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--hairline);
 }
 
 .stat-card,
 .toolbar-card,
 .card {
-  background: rgba(16, 16, 22, 0.72);
-  backdrop-filter: blur(18px) saturate(135%);
-  border: 1px solid rgba(255, 255, 255, 0.085);
+  background: rgba(15, 15, 18, 0.74);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--hairline);
   position: relative;
   overflow: hidden;
   transition:
-    transform 320ms var(--spring),
-    border-color 240ms ease,
-    box-shadow 260ms ease,
-    background 240ms ease;
+    transform 240ms var(--ease-taut),
+    border-color 180ms ease,
+    background 180ms ease,
+    box-shadow 220ms ease;
 }
 
-/* Cursor-tracking radial spotlight glow on cards & tiles */
+/* Subtle monochrome specular light on hover (no neon colors) */
 .stat-card::before,
 .card::before,
 .tool-tile::before {
@@ -131,13 +68,12 @@ body {
   inset: 0;
   border-radius: inherit;
   background: radial-gradient(
-    360px circle at var(--mx, -400px) var(--my, -400px),
-    rgba(56, 189, 248, 0.13),
-    rgba(168, 85, 247, 0.05) 38%,
-    transparent 70%
+    280px circle at var(--mx, -400px) var(--my, -400px),
+    var(--specular),
+    transparent 65%
   );
   opacity: 0;
-  transition: opacity 260ms ease;
+  transition: opacity 220ms ease;
   pointer-events: none;
   z-index: 0;
 }
@@ -156,69 +92,46 @@ body {
 }
 
 .stat-card:hover {
-  transform: translateY(-4px) scale(1.012);
-  border-color: rgba(56, 189, 248, 0.32);
-  box-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.65), 0 0 24px -8px rgba(56, 189, 248, 0.22);
+  transform: translateY(-2px);
+  border-color: var(--hairline-hover);
+  box-shadow: 0 10px 28px -14px rgba(0, 0, 0, 0.75);
 }
 
 .card:hover {
-  border-color: rgba(255, 255, 255, 0.15);
-  box-shadow: 0 18px 44px -18px rgba(0, 0, 0, 0.7);
+  border-color: rgba(255, 255, 255, 0.13);
 }
 
-/* 3. Brand Icon Pulse & Rust Core Pill */
-.brand-icon {
-  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35), 0 0 18px rgba(56, 189, 248, 0.25);
-  transition: transform 420ms var(--spring), box-shadow 300ms ease;
-}
-.brand:hover .brand-icon {
-  transform: rotate(-8deg) scale(1.1);
-  box-shadow: 0 0 0 1px rgba(168, 85, 247, 0.6), 0 0 24px rgba(56, 189, 248, 0.45);
-}
-
+/* Quiet monochrome hardware badge */
 .rust-badge {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 4px 10px;
-  border-radius: 99px;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 6px;
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  color: #e0f2fe;
-  background: linear-gradient(120deg, rgba(56, 189, 248, 0.16), rgba(168, 85, 247, 0.18), rgba(56, 189, 248, 0.16));
-  background-size: 220% 100%;
-  border: 1px solid rgba(56, 189, 248, 0.34);
-  animation: shimmerFlow 5s linear infinite;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: #a1a1aa;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--hairline);
 }
 
-.ecg-svg {
-  width: 34px;
-  height: 14px;
-  overflow: visible;
-}
-.ecg-path {
-  fill: none;
-  stroke: #38bdf8;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: 64;
-  stroke-dashoffset: 64;
-  animation: ecgPulse 2.4s var(--ease-out-expo) infinite;
-}
-@keyframes ecgPulse {
-  0%   { stroke-dashoffset: 64; opacity: 0.3; }
-  45%  { stroke-dashoffset: 0; opacity: 1; }
-  85%  { stroke-dashoffset: -64; opacity: 0.85; }
-  100% { stroke-dashoffset: -64; opacity: 0.2; }
-}
-@keyframes shimmerFlow {
-  0%   { background-position: 0% 50%; }
-  100% { background-position: 220% 50%; }
+.rust-led {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #e4e4e7;
+  opacity: 0.75;
 }
 
-/* 4. Spring-Physics Sliding Sidebar Active Pill */
+.brand-icon {
+  transition: transform 260ms var(--ease-taut);
+}
+.brand:hover .brand-icon {
+  transform: scale(1.06);
+}
+
+/* Clean sliding sidebar indicator (monochrome hairline + crisp white left rail) */
 .nav-list {
   position: relative;
 }
@@ -229,39 +142,34 @@ body {
   right: 0;
   height: 36px;
   border-radius: var(--radius-sm);
-  background: linear-gradient(90deg, rgba(56, 189, 248, 0.18), rgba(168, 85, 247, 0.14));
-  border: 1px solid rgba(56, 189, 248, 0.32);
-  box-shadow: 0 4px 18px -6px rgba(56, 189, 248, 0.35), inset 3px 0 0 #38bdf8;
+  background: rgba(255, 255, 255, 0.065);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: inset 2px 0 0 #f4f4f5;
   pointer-events: none;
   z-index: 0;
-  transition: transform 360ms var(--spring), height 260ms var(--ease-out-expo), opacity 200ms ease;
+  transition: transform 280ms var(--ease-taut), height 220ms var(--ease-taut), opacity 160ms ease;
 }
 
 .nav-item {
   position: relative;
   z-index: 1;
-  transition: color 180ms ease, transform 240ms var(--spring), background 180ms ease;
+  transition: color 150ms ease, transform 200ms var(--ease-taut), background 150ms ease;
 }
 .nav-item:hover {
-  transform: translateX(3px);
-  background: rgba(255, 255, 255, 0.04);
+  transform: translateX(2px);
+  background: rgba(255, 255, 255, 0.03);
 }
 .nav-item.active {
   background: transparent !important;
   box-shadow: none !important;
-  color: #ffffff;
+  color: #fafafa;
 }
 .nav-item.active svg {
-  color: #38bdf8;
-  animation: navIconPop 420ms var(--spring);
-}
-@keyframes navIconPop {
-  0%   { transform: scale(0.75) rotate(-10deg); }
-  60%  { transform: scale(1.22) rotate(4deg); }
-  100% { transform: scale(1) rotate(0deg); }
+  color: #fafafa;
+  opacity: 1;
 }
 
-/* 5. Sonar Pulse Rings on Live Telemetry Dots */
+/* Subtle breathing LED pulse only on live status dots */
 .dot {
   position: relative;
 }
@@ -269,224 +177,189 @@ body {
 .dot.warn::after {
   content: "";
   position: absolute;
-  inset: -4px;
+  inset: -3px;
   border-radius: 99px;
-  border: 1.5px solid currentColor;
-  animation: sonarPulse 2s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
+  border: 1px solid currentColor;
+  animation: ledBreath 2.6s ease-out infinite;
 }
 .dot.ok { color: var(--green); }
 .dot.warn { color: var(--amber); }
 
-@keyframes sonarPulse {
-  0%   { transform: scale(0.6); opacity: 0.9; }
-  100% { transform: scale(2.1); opacity: 0; }
+@keyframes ledBreath {
+  0%   { transform: scale(0.75); opacity: 0.7; }
+  100% { transform: scale(1.85); opacity: 0; }
 }
 
-/* 6. Staggered Spring View Transitions */
+/* Crisp staggered view transitions (fast, taut, no blur gimmicks) */
 .view.active {
-  animation: viewEnter 380ms var(--ease-out-expo) both;
+  animation: viewSlide 240ms var(--ease-taut) both;
 }
-@keyframes viewEnter {
-  from { opacity: 0; transform: translateY(14px) scale(0.992); filter: blur(4px); }
-  to   { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+@keyframes viewSlide {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 .view.active .stat-card,
 .view.active .toolbar-card,
 .view.active .card {
-  animation: cardCascade 460ms var(--ease-out-expo) both;
+  animation: cardIn 300ms var(--ease-taut) both;
 }
-.view.active .stat-card:nth-child(1) { animation-delay: 20ms; }
-.view.active .stat-card:nth-child(2) { animation-delay: 65ms; }
-.view.active .stat-card:nth-child(3) { animation-delay: 110ms; }
-.view.active .stat-card:nth-child(4) { animation-delay: 155ms; }
-.view.active .toolbar-card { animation-delay: 120ms; }
+.view.active .stat-card:nth-child(1) { animation-delay: 0ms; }
+.view.active .stat-card:nth-child(2) { animation-delay: 30ms; }
+.view.active .stat-card:nth-child(3) { animation-delay: 60ms; }
+.view.active .stat-card:nth-child(4) { animation-delay: 90ms; }
+.view.active .toolbar-card { animation-delay: 70ms; }
 .view.active .two-col > .card:nth-child(1),
-.view.active .two-col-files > .card:nth-child(1) { animation-delay: 160ms; }
+.view.active .two-col-files > .card:nth-child(1) { animation-delay: 95ms; }
 .view.active .two-col > .card:nth-child(2),
-.view.active .two-col-files > .card:nth-child(2) { animation-delay: 220ms; }
+.view.active .two-col-files > .card:nth-child(2) { animation-delay: 135ms; }
 
-@keyframes cardCascade {
-  from { opacity: 0; transform: translateY(16px) scale(0.98); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
-/* 7. Tactile Buttons, Tool Tiles & Ripple Bursts */
+/* Crisp tactile buttons & tiles — NO click ripple boom */
 .btn,
 .tool-tile {
-  position: relative;
-  overflow: hidden;
   transition:
-    transform 240ms var(--spring),
-    background 160ms ease,
-    border-color 180ms ease,
-    box-shadow 220ms ease;
+    transform 120ms var(--ease-taut),
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
 }
 
 .btn:hover:not(:disabled) {
-  transform: translateY(-1.5px);
+  transform: translateY(-1px);
 }
 .btn:active:not(:disabled) {
-  transform: scale(0.955);
+  transform: translateY(0) scale(0.985);
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #f8fafc 0%, #dbeafe 100%);
+  background: #f4f4f5;
   color: #09090b;
-  box-shadow: 0 4px 18px -6px rgba(56, 189, 248, 0.45);
+  border-color: #f4f4f5;
 }
 .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #ffffff 0%, #bae6fd 100%);
-  box-shadow: 0 8px 24px -6px rgba(56, 189, 248, 0.65);
+  background: #ffffff;
 }
 
 .tool-tile {
-  background: rgba(24, 24, 32, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(22, 22, 26, 0.72);
+  border: 1px solid var(--hairline);
 }
 .tool-tile:hover {
-  transform: translateY(-3px) scale(1.02);
-  border-color: rgba(56, 189, 248, 0.42);
-  box-shadow: 0 10px 26px -10px rgba(56, 189, 248, 0.35);
+  transform: translateY(-2px);
+  background: rgba(29, 29, 34, 0.85);
+  border-color: var(--hairline-hover);
 }
 .tool-tile:active {
-  transform: scale(0.96);
+  transform: translateY(0) scale(0.988);
 }
+
 .tool-tile.tile-shield {
-  border-color: rgba(34, 197, 94, 0.32);
-  background: linear-gradient(135deg, rgba(34, 197, 94, 0.12), rgba(24, 24, 32, 0.8));
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(26, 26, 30, 0.82);
 }
 .tool-tile.tile-shield:hover {
-  border-color: rgba(34, 197, 94, 0.65);
-  box-shadow: 0 10px 26px -8px rgba(34, 197, 94, 0.4);
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
-.ripple-wave {
-  position: absolute;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(56, 189, 248, 0.45) 0%, rgba(168, 85, 247, 0.18) 60%, transparent 100%);
-  transform: scale(0);
-  pointer-events: none;
-  animation: rippleBurst 560ms var(--ease-out-expo) forwards;
-  z-index: 5;
-}
-@keyframes rippleBurst {
-  to { transform: scale(2.8); opacity: 0; }
-}
-
-/* 8. Framebuffer Live Scanner Sweep */
+/* Clean monochrome framebuffer flash on capture */
 .screen-stage {
-  border: 1px solid rgba(56, 189, 248, 0.16);
-  box-shadow: inset 0 0 32px rgba(0, 0, 0, 0.65);
-  transition: border-color 260ms ease, box-shadow 260ms ease;
+  border: 1px solid var(--hairline);
+  transition: border-color 200ms ease;
 }
 .screen-stage.live-active {
-  border-color: rgba(56, 189, 248, 0.48);
-  box-shadow: 0 0 26px -8px rgba(56, 189, 248, 0.35), inset 0 0 32px rgba(0, 0, 0, 0.65);
-}
-.screen-stage::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 54px;
-  top: -60px;
-  background: linear-gradient(180deg, transparent, rgba(56, 189, 248, 0.28), rgba(56, 189, 248, 0.7) 96%, transparent);
-  pointer-events: none;
-  opacity: 0;
+  border-color: rgba(255, 255, 255, 0.24);
 }
 .screen-stage.scanning::after {
-  opacity: 1;
-  animation: scanSweep 720ms var(--ease-out-expo);
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), transparent 35%);
+  pointer-events: none;
+  animation: frameFade 360ms ease-out forwards;
 }
-@keyframes scanSweep {
-  0%   { top: -60px; opacity: 0.9; }
-  100% { top: 105%; opacity: 0; }
+@keyframes frameFade {
+  from { opacity: 1; }
+  to   { opacity: 0; }
 }
 
-/* 9. Stat Value Update Flash */
+/* Subtle stat value refresh transition */
 .stat-value.val-flash {
-  animation: valPop 520ms var(--spring);
+  animation: valTick 320ms var(--ease-taut);
 }
-@keyframes valPop {
-  0%   { transform: scale(1); color: #38bdf8; text-shadow: 0 0 16px rgba(56, 189, 248, 0.7); }
-  50%  { transform: scale(1.06); }
-  100% { transform: scale(1); }
+@keyframes valTick {
+  0%   { opacity: 0.45; transform: translateY(-2px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
 
-/* 10. Animated Holographic Dropzone & Window Overlay */
+/* Dropzone & window drop overlay */
 .dropzone {
-  transition: transform 260ms var(--spring), border-color 220ms ease, background 220ms ease, box-shadow 260ms ease;
+  transition: border-color 160ms ease, background 160ms ease, transform 180ms var(--ease-taut);
 }
 .dropzone.dragover {
-  transform: scale(1.015);
-  border-color: #38bdf8;
-  background: rgba(56, 189, 248, 0.08);
-  box-shadow: 0 0 30px -8px rgba(56, 189, 248, 0.45);
+  transform: scale(1.008);
+  border-color: #e4e4e7;
+  background: rgba(255, 255, 255, 0.045);
 }
 
 .window-drop-overlay:not(.hidden) {
-  animation: fadeOverlay 180ms ease-out both;
+  animation: fadeOverlay 140ms ease-out both;
 }
 .window-drop-overlay:not(.hidden) .window-drop-card {
-  animation: dropPop 360ms var(--spring) both, dropPulse 2s ease-in-out infinite 360ms;
-  border-color: #38bdf8;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75), 0 0 40px -6px rgba(56, 189, 248, 0.45);
+  animation: dropIn 240ms var(--ease-taut) both;
+  border-color: rgba(255, 255, 255, 0.35);
 }
 @keyframes fadeOverlay { from { opacity: 0; } to { opacity: 1; } }
-@keyframes dropPop {
-  from { opacity: 0; transform: scale(0.86) translateY(16px); }
+@keyframes dropIn {
+  from { opacity: 0; transform: scale(0.95) translateY(8px); }
   to   { opacity: 1; transform: scale(1) translateY(0); }
 }
-@keyframes dropPulse {
-  0%, 100% { box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75), 0 0 30px -6px rgba(56, 189, 248, 0.35); }
-  50%      { box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75), 0 0 54px -2px rgba(168, 85, 247, 0.5); }
-}
 
-/* 11. Spring Toasts with Shrinking Countdown Progress Bar */
+/* Clean sliding toasts with neutral countdown bar */
 .toast {
   position: relative;
   overflow: hidden;
-  backdrop-filter: blur(16px);
-  background: rgba(20, 20, 28, 0.9);
-  animation: toastSpringIn 400ms var(--spring) both;
+  backdrop-filter: blur(14px);
+  background: rgba(18, 18, 22, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  animation: toastSlide 260ms var(--ease-taut) both;
 }
 .toast::after {
   content: "";
   position: absolute;
   left: 0;
   bottom: 0;
-  height: 2px;
+  height: 1.5px;
   width: 100%;
-  background: linear-gradient(90deg, #38bdf8, #a855f7);
+  background: rgba(255, 255, 255, 0.32);
   transform-origin: left center;
   animation: toastDrain 3.8s linear forwards;
 }
-.toast.ok::after { background: linear-gradient(90deg, #22c55e, #38bdf8); }
-.toast.err::after { background: linear-gradient(90deg, #ef4444, #f97316); }
+.toast.ok::after { background: rgba(34, 197, 94, 0.65); }
+.toast.err::after { background: rgba(239, 68, 68, 0.7); }
 
-@keyframes toastSpringIn {
-  from { opacity: 0; transform: translateX(36px) scale(0.92); }
-  to   { opacity: 1; transform: translateX(0) scale(1); }
+@keyframes toastSlide {
+  from { opacity: 0; transform: translateX(22px); }
+  to   { opacity: 1; transform: translateX(0); }
 }
 @keyframes toastDrain {
   from { transform: scaleX(1); }
   to   { transform: scaleX(0); }
 }
 
-/* 12. Smooth Table Row Hover & Console Drawer Slide */
-.data-table tr {
-  transition: background 140ms ease, transform 180ms ease;
-}
 .console-drawer:not(.hidden) {
-  animation: drawerSlide 220ms var(--ease-out-expo) both;
+  animation: drawerOpen 180ms var(--ease-taut) both;
 }
-@keyframes drawerSlide {
-  from { opacity: 0; max-height: 0; transform: translateY(6px); }
-  to   { opacity: 1; max-height: 160px; transform: translateY(0); }
+@keyframes drawerOpen {
+  from { opacity: 0; max-height: 0; }
+  to   { opacity: 1; max-height: 160px; }
 }
 
-/* Respect accessibility motion preference */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  #bg-field { display: none; }
 }
