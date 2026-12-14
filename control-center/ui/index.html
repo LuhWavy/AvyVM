@@ -7,8 +7,15 @@
   <title>AvyVM — Control Center</title>
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/motion.css">
 </head>
 <body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-orb orb-3"></div>
+    <div class="ambient-grid"></div>
+  </div>
   <div class="app-shell">
     <!-- Left Navigation Sidebar -->
     <aside class="sidebar">
@@ -21,6 +28,7 @@
       </div>
 
       <nav class="nav-list" role="tablist" aria-label="Control Center sections">
+        <div id="nav-indicator" aria-hidden="true"></div>
         <button class="nav-item active" data-view="overview" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
           <span>Overview</span>
@@ -78,6 +86,12 @@
           <p class="view-sub" id="view-sub">Win10 IoT LTSC 2021 · AvyVM Malware Lab</p>
         </div>
         <div class="topbar-actions">
+          <div class="rust-badge" title="Powered by native Rust Axum + QMP engine">
+            <svg class="ecg-svg" viewBox="0 0 36 14" aria-hidden="true">
+              <polyline class="ecg-path" points="0,7 8,7 11,2 15,12 19,4 22,7 36,7"/>
+            </svg>
+            <span>RUST CORE v2.0</span>
+          </div>
           <div class="pill" id="pill-stealth">
             <span class="dot"></span>
             <span id="pill-stealth-text">Stealth Active</span>
@@ -196,6 +210,10 @@
                 <button class="tool-tile" data-gui="brave" type="button">
                   <span class="tool-title">Brave Browser</span>
                   <span class="tool-sub mono">brave.exe</span>
+                </button>
+                <button class="tool-tile tile-shield" data-gui="wipershield" type="button" style="grid-column: span 2;">
+                  <span class="tool-title">AvyWiperShield v2.4 (Safe Launcher)</span>
+                  <span class="tool-sub mono">AvySafeLaunch.exe · 45 VMP-Safe Defensive Hooks</span>
                 </button>
               </div>
               <div class="divider"></div>
@@ -552,5 +570,6 @@
 
   <div class="toast-stack" id="toast-stack"></div>
   <script src="/app.js"></script>
+  <script src="/motion.js"></script>
 </body>
 </html>

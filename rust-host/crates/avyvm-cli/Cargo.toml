@@ -1,0 +1,15 @@
+[package]
+name = "avyvm-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "avyvm"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+avyvm-core = { path = "../avyvm-core" }
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true

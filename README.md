@@ -29,9 +29,11 @@ Deployed under `C:\Users\Alex\Tools\AVYHOOK\` inside the guest (with raw `x64dbg
 - **Session 1 Caption Guard (`deskbridge.exe`):** 500ms `EnumWindows` watcher rewrites visible `AVYHOOK_*` tool captions (Monitor, Explorer, DIE, PE-bear, Net) to `AVYHOOK`.
 - **`AVYHOOK_run.exe` + ScyllaHide `[AVYHOOK]`:** Job-breakaway launcher plus tuned `scylla_hide.ini` (`CurrentProfile=AVYHOOK`, `WindowTitle=AVYHOOK`, `NtYieldExecutionHook=0`, `AutostartServer=0`, `IgnoreRange` exceptions).
 
-### 4. AvyVM Control Center & 24-Tool MCP Server (`control-center/` & `ai-control/`)
-- **`control-center/`:** Minimalist dark-mode desktop launcher (`launch_app.pyw` -> chromeless Brave app + pure stdlib HTTP backend on loopback with `X-Control-Token` auth): live QMP framebuffer viewer, out-of-band QMP mouse/keyboard injection, Session 1 GUI launcher, full-window drag-and-drop workspace explorer, ScyllaHide profile editor, live benchmark runner, static PE/DIE/FLOSS triage, process/DLL/CDP inspection, RAM dumper, and QCOW2 + UEFI snapshot manager.
-- **`ai-control/vm_mcp_server.py` (`avyvm-control` v2.0.0):** 24 MCP tools for AI-assisted reverse engineering and VM orchestration.
+### 4. Native Rust Host Core & Animated Control Center (`rust-host/` & `control-center/`)
+- **`rust-host/crates/avyvm-core`:** Zero-Python native Rust core implementing QMP TCP control + fast pure-Rust PPM-to-PNG screendump encoding, hidden-console OpenSSH/SCP guest orchestration, offline QCOW2 + UEFI snapshot management, Win32 native clipboard/VM-Drop sync daemon (~2 MB RAM), and millisecond PE/entropy/SHA-256 triage.
+- **`rust-host/crates/avyvm-cli` (`avyvm.exe`, `1.57 MB`):** Unified native CLI, background `sync` daemon, and JSON-RPC 2.0 stdio **MCP server** (`avyvm mcp`).
+- **`rust-host/crates/avyvm-ui` (`avyvm-control-center.exe`, `3.20 MB`):** Multi-threaded async **Axum + Tokio** Control Center desktop app (`X-Control-Token` auth, 30+ API endpoints, 256 MiB drag-and-drop upload, live QMP framebuffer viewer, ScyllaHide configurator, benchmarks, process inspector, RAM dumper, and snapshot manager).
+- **Animated Obsidian Glass UI (`control-center/ui/motion.css` & `motion.js`):** 60fps GPU-accelerated ambient aurora & drifting micro-grid, cursor-tracking specular spotlight borders, spring-physics sliding sidebar active pill, staggered card cascades, sonar telemetry pulse rings, live topbar ECG waveform + `RUST CORE v2.0` badge, click ripple bursts, framebuffer capture scanner sweep, holographic drop overlay, and spring countdown toasts.
 
 ### 5. `AvyWiperShield v2.4` Safe Dynamic Debugging Suite (`tools/avy-wiper-shield/`)
 Built for safely analyzing and dynamically debugging **wiper-protected & VMProtect-packed malware** in real time without modifying a single target image byte (`vmp-crc` safe):
@@ -65,6 +67,7 @@ AvyVM/
 ├── docs/                        # Research, bypass matrix, WHPX analysis & empirical benchmark reports (01..09)
 ├── guest-hardening/             # Win10 PS 5.1 hardening, optimization & rollback modules
 ├── kvm-qemu/                    # Experimental Linux 6.x KVM/OVMF/VFIO patchers & XML templates
+├── rust-host/                   # Native Rust workspace (avyvm-core, avyvm CLI/MCP/sync, avyvm-control-center Axum UI)
 ├── tools/avy-wiper-shield/      # AvyWiperShield v2.4, AvySafeLaunch & AvyDllHarness (safe wiper/VMP dynamic debugging)
 ├── verification/                # Native C++20 24-check vm-audit suite & Python regression tests
 └── windows-host/                # QEMU WHPX launcher, snapshot_manager, avyhook/, deskbridge/, auto_sync.py, VBox/VMware/Hyper-V tools
@@ -74,7 +77,11 @@ AvyVM/
 
 ## Quick Usage (Windows Host)
 
-- **Launch Control Center UI:** Double-click **`AvyVM.lnk`** on Desktop (or run `pythonw control-center\launch_app.pyw`).
+- **Launch Control Center UI (Rust Core):** Double-click **`AvyVM.lnk`** on Desktop (launches `rust-host\target\release\avyvm-control-center.exe`).
+- **Build Rust Host Suite (`avyvm.exe` & `avyvm-control-center.exe`):**
+  ```powershell
+  cd rust-host; cargo build --release
+  ```
 - **Start / Stop VM from Desktop:** **`Start AvyVM.bat`** / **`Stop AvyVM.bat`** (`launch.py --stealth --debug-port 5005` auto-starts `auto_sync.py`).
 - **Snapshots (VM must be stopped):**
   ```powershell

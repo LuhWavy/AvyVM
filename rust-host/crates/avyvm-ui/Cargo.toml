@@ -1,0 +1,20 @@
+[package]
+name = "avyvm-ui"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "avyvm-control-center"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+avyvm-core = { path = "../avyvm-core" }
+axum.workspace = true
+chrono.workspace = true
+clap.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
