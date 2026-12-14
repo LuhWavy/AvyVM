@@ -13,8 +13,12 @@ use avyvm_core::telemetry::{
 };
 use avyvm_core::triage::triage_local_file;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::Instant;
 
 pub fn tools_list() -> Value {
@@ -26,13 +30,13 @@ pub fn tools_list() -> Value {
         },
         {
             "name": "vm_exec",
-            "description": "Execute a cmd or PowerShell command inside the Windows guest VM via SSH.",
+            "description": "Execute a cmd or PowerShell command inside the Windows guest VM via SSH. Enforces a hard timeout (default 60s, max 600s) and supports MCP cancellation. Tip: to launch background/GUI processes without holding SSH pipes open, use vm_gui_launch or redirect output.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "command": { "type": "string" },
                     "powershell": { "type": "boolean" },
-                    "timeout": { "type": "integer" }
+                    "timeout": { "type": "integer", "description": "Hard execution timeout in seconds (3-600, default 60)." }
                 },
                 "required": ["command"]
             }
@@ -274,7 +278,13 @@ fn summarize_call(name: &str, args: &Value) -> (String, Option<[i64; 2]>) {
     }
 }
 
-fn dispatch_tool(name: &str, args: &Value, profile: &VmProfile, root: &Path) -> Result<Value> {
+fn dispatch_tool(
+    name: &str,
+    args: &Value,
+    profile: &VmProfile,
+    root: &Path,
+    cancel: &Arc<AtomicBool>,
+) -> Result<Value> {
     let ssh = SshClient::new(profile.clone());
     let qmp = QmpClient::new(profile.qmp_port);
     let lc = VmLifecycle::new(profile.clone(), root);
@@ -286,19 +296,19 @@ fn dispatch_tool(name: &str, args: &Value, profile: &VmProfile, root: &Path) -> 
             let cmd = args["command"].as_str().unwrap_or("");
             let ps = args["powershell"].as_bool().unwrap_or(false);
             let to = args["timeout"].as_u64().unwrap_or(60);
-            ssh.exec(cmd, ps, to)
+            ssh.exec_cancellable(cmd, ps, to, Some(cancel))
         }
         "vm_upload" => {
             let lp = PathBuf::from(args["local_path"].as_str().unwrap_or(""));
             let rp = args["remote_path"].as_str().unwrap_or("");
             let rec = args["recursive"].as_bool().unwrap_or(false);
-            ssh.upload(&lp, rp, rec)
+            ssh.upload_cancellable(&lp, rp, rec, Some(cancel))
         }
         "vm_download" => {
             let rp = args["remote_path"].as_str().unwrap_or("");
             let lp = PathBuf::from(args["local_path"].as_str().unwrap_or(""));
             let rec = args["recursive"].as_bool().unwrap_or(false);
-            ssh.download(rp, &lp, rec)
+            ssh.download_cancellable(rp, &lp, rec, Some(cancel))
         }
         "vm_screenshot" => {
             let out = PathBuf::from(args["output_path"].as_str().unwrap_or("vm-shot.png"));
@@ -367,9 +377,22 @@ fn dispatch_tool(name: &str, args: &Value, profile: &VmProfile, root: &Path) -> 
     }
 }
 
+fn write_json_line(out: &Arc<Mutex<io::Stdout>>, resp: &Value) {
+    if let Ok(mut guard) = out.lock() {
+        let _ = writeln!(guard, "{}", resp);
+        let _ = guard.flush();
+    }
+}
+
+fn id_key(id: &Value) -> String {
+    id.to_string()
+}
+
 pub fn run_mcp_stdio(profile_path: &Path, root: &Path, agent_override: Option<&str>) -> Result<()> {
     let stdin = io::stdin();
-    let mut stdout = io::stdout();
+    let stdout = Arc::new(Mutex::new(io::stdout()));
+    let active: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>> =
+        Arc::new(Mutex::new(HashMap::new()));
     let mut agent_name = normalize_agent_name(agent_override.unwrap_or(""));
 
     for line_res in stdin.lock().lines() {
@@ -382,10 +405,11 @@ pub fn run_mcp_stdio(profile_path: &Path, root: &Path, agent_override: Option<&s
             Ok(v) => v,
             Err(_) => continue,
         };
+        let has_id = req.get("id").map(|v| !v.is_null()).unwrap_or(false);
         let id = req.get("id").cloned().unwrap_or(Value::Null);
         let method = req["method"].as_str().unwrap_or("");
 
-        let resp = match method {
+        match method {
             "initialize" => {
                 if agent_override.is_none() {
                     if let Some(cname) = req["params"]["clientInfo"]["name"].as_str() {
@@ -408,135 +432,184 @@ pub fn run_mcp_stdio(profile_path: &Path, root: &Path, agent_override: Option<&s
                         coords: None,
                     },
                 );
-                json!({
+                let resp = json!({
                     "jsonrpc": "2.0",
                     "id": id,
                     "result": {
                         "protocolVersion": "2024-11-05",
                         "capabilities": { "tools": {} },
-                        "serverInfo": { "name": "avyvm-rust-mcp", "version": "2.0.0" }
+                        "serverInfo": { "name": "avyvm-rust-mcp", "version": "2.1.0" }
                     }
-                })
+                });
+                write_json_line(&stdout, &resp);
             }
             "notifications/initialized" => continue,
-            "tools/list" => json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "result": { "tools": tools_list() }
-            }),
+            "notifications/cancelled" => {
+                if let Some(req_id) = req["params"].get("requestId") {
+                    let key = id_key(req_id);
+                    if let Ok(map) = active.lock() {
+                        if let Some(flag) = map.get(&key) {
+                            flag.store(true, Ordering::Relaxed);
+                        }
+                    }
+                }
+                continue;
+            }
+            "ping" => {
+                if has_id {
+                    write_json_line(&stdout, &json!({ "jsonrpc": "2.0", "id": id, "result": {} }));
+                }
+            }
+            "tools/list" => {
+                let resp = json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": { "tools": tools_list() }
+                });
+                write_json_line(&stdout, &resp);
+            }
             "tools/call" => {
-                let name = req["params"]["name"].as_str().unwrap_or("");
-                let args = &req["params"]["arguments"];
-                let call_id = make_call_id(name);
-                let (summary, coords) = summarize_call(name, args);
-                let started = Instant::now();
-
-                if name == "vm_agent_note" {
-                    emit_event(
-                        root,
-                        &AgentEvent {
-                            id: call_id.clone(),
-                            ts_ms: now_ms(),
-                            ts_label: now_label(),
-                            agent: agent_name.clone(),
-                            phase: "note".into(),
-                            tool: name.into(),
-                            summary: summary.clone(),
-                            duration_ms: Some(0),
-                            ok: Some(true),
-                            preview: None,
-                            coords: None,
-                        },
-                    );
-                } else {
-                    emit_event(
-                        root,
-                        &AgentEvent {
-                            id: call_id.clone(),
-                            ts_ms: now_ms(),
-                            ts_label: now_label(),
-                            agent: agent_name.clone(),
-                            phase: "start".into(),
-                            tool: name.into(),
-                            summary: summary.clone(),
-                            duration_ms: None,
-                            ok: None,
-                            preview: None,
-                            coords,
-                        },
-                    );
+                let name = req["params"]["name"].as_str().unwrap_or("").to_string();
+                let args = req["params"]["arguments"].clone();
+                let req_id_key = id_key(&id);
+                let cancel_flag = Arc::new(AtomicBool::new(false));
+                if let Ok(mut map) = active.lock() {
+                    map.insert(req_id_key.clone(), Arc::clone(&cancel_flag));
                 }
 
-                let profile = VmProfile::load(profile_path)
-                    .unwrap_or_else(|_| VmProfile::load(&VmProfile::default_profile_path()).unwrap());
-                match dispatch_tool(name, args, &profile, root) {
-                    Ok(val) => {
-                        let dur = started.elapsed().as_millis() as u64;
-                        let is_ok = val["ok"].as_bool().unwrap_or(true);
-                        if name != "vm_agent_note" {
+                let out_ref = Arc::clone(&stdout);
+                let active_ref = Arc::clone(&active);
+                let prof_path = profile_path.to_path_buf();
+                let root_buf = root.to_path_buf();
+                let agent_cl = agent_name.clone();
+
+                thread::spawn(move || {
+                    let call_id = make_call_id(&name);
+                    let (summary, coords) = summarize_call(&name, &args);
+                    let started = Instant::now();
+
+                    if name == "vm_agent_note" {
+                        emit_event(
+                            &root_buf,
+                            &AgentEvent {
+                                id: call_id.clone(),
+                                ts_ms: now_ms(),
+                                ts_label: now_label(),
+                                agent: agent_cl.clone(),
+                                phase: "note".into(),
+                                tool: name.clone(),
+                                summary: summary.clone(),
+                                duration_ms: Some(0),
+                                ok: Some(true),
+                                preview: None,
+                                coords: None,
+                            },
+                        );
+                    } else {
+                        emit_event(
+                            &root_buf,
+                            &AgentEvent {
+                                id: call_id.clone(),
+                                ts_ms: now_ms(),
+                                ts_label: now_label(),
+                                agent: agent_cl.clone(),
+                                phase: "start".into(),
+                                tool: name.clone(),
+                                summary: summary.clone(),
+                                duration_ms: None,
+                                ok: None,
+                                preview: None,
+                                coords,
+                            },
+                        );
+                    }
+
+                    let profile = VmProfile::load(&prof_path)
+                        .unwrap_or_else(|_| VmProfile::load(&VmProfile::default_profile_path()).unwrap());
+                    let resp = match dispatch_tool(&name, &args, &profile, &root_buf, &cancel_flag) {
+                        Ok(val) => {
+                            let dur = started.elapsed().as_millis() as u64;
+                            let is_ok = val["ok"].as_bool().unwrap_or(true);
+                            if name != "vm_agent_note" {
+                                emit_event(
+                                    &root_buf,
+                                    &AgentEvent {
+                                        id: call_id,
+                                        ts_ms: now_ms(),
+                                        ts_label: now_label(),
+                                        agent: agent_cl,
+                                        phase: if is_ok { "done".into() } else { "error".into() },
+                                        tool: name,
+                                        summary,
+                                        duration_ms: Some(dur),
+                                        ok: Some(is_ok),
+                                        preview: extract_result_preview(&val),
+                                        coords,
+                                    },
+                                );
+                            }
+                            json!({
+                                "jsonrpc": "2.0",
+                                "id": id,
+                                "result": {
+                                    "content": [{ "type": "text", "text": serde_json::to_string_pretty(&val).unwrap_or_default() }]
+                                }
+                            })
+                        }
+                        Err(e) => {
+                            let dur = started.elapsed().as_millis() as u64;
                             emit_event(
-                                root,
+                                &root_buf,
                                 &AgentEvent {
                                     id: call_id,
                                     ts_ms: now_ms(),
                                     ts_label: now_label(),
-                                    agent: agent_name.clone(),
-                                    phase: if is_ok { "done".into() } else { "error".into() },
-                                    tool: name.into(),
+                                    agent: agent_cl,
+                                    phase: "error".into(),
+                                    tool: name,
                                     summary,
                                     duration_ms: Some(dur),
-                                    ok: Some(is_ok),
-                                    preview: extract_result_preview(&val),
+                                    ok: Some(false),
+                                    preview: Some(truncate_preview(&e.to_string(), 320)),
                                     coords,
                                 },
                             );
+                            json!({
+                                "jsonrpc": "2.0",
+                                "id": id,
+                                "result": {
+                                    "isError": true,
+                                    "content": [{ "type": "text", "text": format!("Error: {}", e) }]
+                                }
+                            })
                         }
-                        json!({
-                            "jsonrpc": "2.0",
-                            "id": id,
-                            "result": {
-                                "content": [{ "type": "text", "text": serde_json::to_string_pretty(&val).unwrap_or_default() }]
-                            }
-                        })
+                    };
+
+                    if let Ok(mut map) = active_ref.lock() {
+                        map.remove(&req_id_key);
                     }
-                    Err(e) => {
-                        let dur = started.elapsed().as_millis() as u64;
-                        emit_event(
-                            root,
-                            &AgentEvent {
-                                id: call_id,
-                                ts_ms: now_ms(),
-                                ts_label: now_label(),
-                                agent: agent_name.clone(),
-                                phase: "error".into(),
-                                tool: name.into(),
-                                summary,
-                                duration_ms: Some(dur),
-                                ok: Some(false),
-                                preview: Some(truncate_preview(&e.to_string(), 320)),
-                                coords,
-                            },
-                        );
-                        json!({
-                            "jsonrpc": "2.0",
-                            "id": id,
-                            "result": {
-                                "isError": true,
-                                "content": [{ "type": "text", "text": format!("Error: {}", e) }]
-                            }
-                        })
-                    }
+                    write_json_line(&out_ref, &resp);
+                });
+            }
+            _ => {
+                // Per JSON-RPC 2.0, never reply to notifications (messages without an id)
+                if has_id {
+                    let resp = json!({
+                        "jsonrpc": "2.0",
+                        "id": id,
+                        "error": { "code": -32601, "message": format!("Method not found: {}", method) }
+                    });
+                    write_json_line(&stdout, &resp);
                 }
             }
-            _ => json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "error": { "code": -32601, "message": format!("Method not found: {}", method) }
-            }),
-        };
+        }
+    }
 
-        writeln!(stdout, "{}", resp)?;
-        stdout.flush()?;
+    // Cancel any in-flight tool calls when stdin closes
+    if let Ok(map) = active.lock() {
+        for flag in map.values() {
+            flag.store(true, Ordering::Relaxed);
+        }
     }
     Ok(())
 }

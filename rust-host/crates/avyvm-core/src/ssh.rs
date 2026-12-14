@@ -2,13 +2,101 @@ use crate::profile::VmProfile;
 use anyhow::{bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use serde_json::{json, Value};
+use std::io::Read;
 use std::net::{SocketAddr, TcpStream};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread;
 use std::time::{Duration, Instant};
 
 const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+struct CmdOutput {
+    exit_code: i32,
+    stdout: String,
+    stderr: String,
+    timed_out: bool,
+    cancelled: bool,
+}
+
+fn run_with_timeout(
+    program: &str,
+    args: &[String],
+    timeout_sec: u64,
+    cancel: Option<&Arc<AtomicBool>>,
+) -> Result<CmdOutput> {
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .with_context(|| format!("Failed to spawn {}", program))?;
+
+    let mut out_pipe = child.stdout.take();
+    let mut err_pipe = child.stderr.take();
+
+    let out_handle = thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut r) = out_pipe.take() {
+            let _ = r.read_to_end(&mut buf);
+        }
+        buf
+    });
+
+    let err_handle = thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut r) = err_pipe.take() {
+            let _ = r.read_to_end(&mut buf);
+        }
+        buf
+    });
+
+    let limit = Duration::from_secs(timeout_sec.clamp(3, 600));
+    let started = Instant::now();
+    let mut timed_out = false;
+    let mut cancelled = false;
+    let exit_code: i32;
+
+    loop {
+        if let Some(status) = child.try_wait()? {
+            exit_code = status.code().unwrap_or(-1);
+            break;
+        }
+        if let Some(flag) = cancel {
+            if flag.load(Ordering::Relaxed) {
+                cancelled = true;
+                let _ = child.kill();
+                let _ = child.wait();
+                exit_code = -2;
+                break;
+            }
+        }
+        if started.elapsed() >= limit {
+            timed_out = true;
+            let _ = child.kill();
+            let _ = child.wait();
+            exit_code = -1;
+            break;
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+
+    let stdout_bytes = out_handle.join().unwrap_or_default();
+    let stderr_bytes = err_handle.join().unwrap_or_default();
+
+    Ok(CmdOutput {
+        exit_code,
+        stdout: String::from_utf8_lossy(&stdout_bytes).to_string(),
+        stderr: String::from_utf8_lossy(&stderr_bytes).to_string(),
+        timed_out,
+        cancelled,
+    })
+}
 
 pub struct SshClient {
     pub profile: VmProfile,
@@ -43,10 +131,14 @@ impl SshClient {
 
     fn base_ssh_args(&self, timeout_sec: u64) -> Vec<String> {
         let mut args = vec![
+            "-n".into(),
             "-o".into(), "BatchMode=yes".into(),
             "-o".into(), "StrictHostKeyChecking=no".into(),
             "-o".into(), "UserKnownHostsFile=NUL".into(),
             "-o".into(), format!("ConnectTimeout={}", timeout_sec.clamp(3, 15)),
+            "-o".into(), "ServerAliveInterval=5".into(),
+            "-o".into(), "ServerAliveCountMax=3".into(),
+            "-o".into(), "ConnectionAttempts=1".into(),
             "-p".into(), self.profile.ssh_port.to_string(),
         ];
         if !self.profile.ssh_key.is_empty() {
@@ -58,7 +150,18 @@ impl SshClient {
     }
 
     pub fn exec(&self, command: &str, powershell: bool, timeout_sec: u64) -> Result<Value> {
+        self.exec_cancellable(command, powershell, timeout_sec, None)
+    }
+
+    pub fn exec_cancellable(
+        &self,
+        command: &str,
+        powershell: bool,
+        timeout_sec: u64,
+        cancel: Option<&Arc<AtomicBool>>,
+    ) -> Result<Value> {
         let t0 = Instant::now();
+        let eff_timeout = timeout_sec.clamp(3, 600);
         let remote_cmd = if powershell {
             let utf16: Vec<u8> = command
                 .encode_utf16()
@@ -73,25 +176,45 @@ impl SshClient {
             command.to_string()
         };
 
-        let mut args = self.base_ssh_args(timeout_sec);
+        let mut args = self.base_ssh_args(eff_timeout);
         args.push(remote_cmd);
 
-        let out = Command::new(Self::ssh_bin())
-            .args(&args)
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .context("Failed to spawn ssh.exe")?;
+        let out = run_with_timeout(Self::ssh_bin(), &args, eff_timeout, cancel)?;
+        let dur = (t0.elapsed().as_secs_f64() * 1000.0).round() / 1000.0;
 
-        let exit_code = out.status.code().unwrap_or(-1);
-        let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+        if out.cancelled {
+            return Ok(json!({
+                "ok": false,
+                "cancelled": true,
+                "exit_code": out.exit_code,
+                "stdout": out.stdout,
+                "stderr": format!("{}\n[avyvm] Command cancelled by client.", out.stderr.trim()).trim(),
+                "duration_sec": dur
+            }));
+        }
+
+        if out.timed_out {
+            return Ok(json!({
+                "ok": false,
+                "timed_out": true,
+                "timeout_sec": eff_timeout,
+                "exit_code": out.exit_code,
+                "stdout": out.stdout,
+                "stderr": format!(
+                    "{}\n[avyvm] Command timed out after {}s and ssh.exe was terminated. Note: on Windows OpenSSH, spawning background child processes via Start-Process can hold SSH stdout/stderr handles open until the child exits — use vm_gui_launch or redirect/detach background tasks.",
+                    out.stderr.trim(),
+                    eff_timeout
+                ).trim(),
+                "duration_sec": dur
+            }));
+        }
 
         Ok(json!({
-            "ok": exit_code == 0,
-            "exit_code": exit_code,
-            "stdout": stdout,
-            "stderr": stderr,
-            "duration_sec": ((t0.elapsed().as_secs_f64() * 1000.0).round() / 1000.0)
+            "ok": out.exit_code == 0,
+            "exit_code": out.exit_code,
+            "stdout": out.stdout,
+            "stderr": out.stderr,
+            "duration_sec": dur
         }))
     }
 
@@ -107,12 +230,25 @@ impl SshClient {
     }
 
     pub fn upload(&self, local_path: &Path, remote_path: &str, recursive: bool) -> Result<Value> {
+        self.upload_cancellable(local_path, remote_path, recursive, None)
+    }
+
+    pub fn upload_cancellable(
+        &self,
+        local_path: &Path,
+        remote_path: &str,
+        recursive: bool,
+        cancel: Option<&Arc<AtomicBool>>,
+    ) -> Result<Value> {
         let t0 = Instant::now();
         let mut args = vec![
             "-O".into(),
             "-o".into(), "BatchMode=yes".into(),
             "-o".into(), "StrictHostKeyChecking=no".into(),
             "-o".into(), "UserKnownHostsFile=NUL".into(),
+            "-o".into(), "ConnectTimeout=12".into(),
+            "-o".into(), "ServerAliveInterval=5".into(),
+            "-o".into(), "ServerAliveCountMax=3".into(),
             "-P".into(), self.profile.ssh_port.to_string(),
         ];
         if !self.profile.ssh_key.is_empty() {
@@ -126,14 +262,15 @@ impl SshClient {
         let norm_remote = remote_path.replace('\\', "/");
         args.push(format!("{}@{}:{}", self.profile.ssh_user, self.profile.ssh_host, norm_remote));
 
-        let out = Command::new(Self::scp_bin())
-            .args(&args)
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .context("Failed to spawn scp.exe")?;
-
-        if !out.status.success() {
-            bail!("scp upload failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+        let out = run_with_timeout(Self::scp_bin(), &args, 120, cancel)?;
+        if out.cancelled {
+            bail!("scp upload cancelled by client");
+        }
+        if out.timed_out {
+            bail!("scp upload timed out after 120s: {}", out.stderr.trim());
+        }
+        if out.exit_code != 0 {
+            bail!("scp upload failed: {}", out.stderr.trim());
         }
         Ok(json!({
             "ok": true,
@@ -146,12 +283,25 @@ impl SshClient {
     }
 
     pub fn download(&self, remote_path: &str, local_path: &Path, recursive: bool) -> Result<Value> {
+        self.download_cancellable(remote_path, local_path, recursive, None)
+    }
+
+    pub fn download_cancellable(
+        &self,
+        remote_path: &str,
+        local_path: &Path,
+        recursive: bool,
+        cancel: Option<&Arc<AtomicBool>>,
+    ) -> Result<Value> {
         let t0 = Instant::now();
         let mut args = vec![
             "-O".into(),
             "-o".into(), "BatchMode=yes".into(),
             "-o".into(), "StrictHostKeyChecking=no".into(),
             "-o".into(), "UserKnownHostsFile=NUL".into(),
+            "-o".into(), "ConnectTimeout=12".into(),
+            "-o".into(), "ServerAliveInterval=5".into(),
+            "-o".into(), "ServerAliveCountMax=3".into(),
             "-P".into(), self.profile.ssh_port.to_string(),
         ];
         if !self.profile.ssh_key.is_empty() {
@@ -165,14 +315,15 @@ impl SshClient {
         args.push(format!("{}@{}:{}", self.profile.ssh_user, self.profile.ssh_host, norm_remote));
         args.push(local_path.to_string_lossy().into_owned());
 
-        let out = Command::new(Self::scp_bin())
-            .args(&args)
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .context("Failed to spawn scp.exe")?;
-
-        if !out.status.success() {
-            bail!("scp download failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+        let out = run_with_timeout(Self::scp_bin(), &args, 120, cancel)?;
+        if out.cancelled {
+            bail!("scp download cancelled by client");
+        }
+        if out.timed_out {
+            bail!("scp download timed out after 120s: {}", out.stderr.trim());
+        }
+        if out.exit_code != 0 {
+            bail!("scp download failed: {}", out.stderr.trim());
         }
         let sz = std::fs::metadata(local_path).map(|m| m.len()).unwrap_or(0);
         Ok(json!({
