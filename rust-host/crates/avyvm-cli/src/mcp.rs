@@ -1,15 +1,21 @@
 //! Native Rust JSON-RPC 2.0 MCP Server (stdio) for AvyVM.
-//! Replaces vm_mcp_server.py with zero Python startup overhead.
+//! Automatically streams live tool telemetry into `control-center/.agent_events.jsonl`
+//! so Antigravity, OpenCode, Codex, Claude, or any MCP agent can be watched in real time.
 use anyhow::Result;
 use avyvm_core::lifecycle::VmLifecycle;
 use avyvm_core::profile::VmProfile;
 use avyvm_core::qmp::QmpClient;
 use avyvm_core::snapshot::SnapshotManager;
 use avyvm_core::ssh::SshClient;
+use avyvm_core::telemetry::{
+    emit_event, extract_result_preview, make_call_id, normalize_agent_name, now_label, now_ms,
+    truncate_preview, AgentEvent,
+};
 use avyvm_core::triage::triage_local_file;
 use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 pub fn tools_list() -> Value {
     json!([
@@ -68,13 +74,30 @@ pub fn tools_list() -> Value {
         },
         {
             "name": "vm_hid_type",
-            "description": "Send out-of-band QMP keyboard text and/or key combos (e.g. ctrl+v, win+r).",
+            "description": "Send out-of-band QMP keyboard text and/or key combos (e.g. ctrl+v, win+r, f9).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "text": { "type": "string" },
                     "key": { "type": "string" }
                 }
+            }
+        },
+        {
+            "name": "vm_hid_mouse",
+            "description": "Send out-of-band QMP mouse actions (click, double_click, right_click, move, drag, scroll).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": ["click", "double_click", "right_click", "move", "drag", "scroll"] },
+                    "x": { "type": "integer" },
+                    "y": { "type": "integer" },
+                    "x2": { "type": "integer" },
+                    "y2": { "type": "integer" },
+                    "button": { "type": "string" },
+                    "scroll_clicks": { "type": "integer" }
+                },
+                "required": ["action"]
             }
         },
         {
@@ -145,8 +168,110 @@ pub fn tools_list() -> Value {
                 "properties": { "suite": { "type": "string" } },
                 "required": ["suite"]
             }
+        },
+        {
+            "name": "vm_agent_note",
+            "description": "Post a live status note or milestone to the AvyVM Control Center AI Live Monitor.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "message": { "type": "string" }
+                },
+                "required": ["message"]
+            }
         }
     ])
+}
+
+fn summarize_call(name: &str, args: &Value) -> (String, Option<[i64; 2]>) {
+    match name {
+        "vm_exec" => {
+            let cmd = args["command"].as_str().unwrap_or("");
+            let prefix = if args["powershell"].as_bool().unwrap_or(false) { "ps> " } else { "cmd> " };
+            (format!("{}{}", prefix, truncate_preview(cmd, 110)), None)
+        }
+        "vm_upload" => (
+            format!(
+                "{} -> {}",
+                args["local_path"].as_str().unwrap_or(""),
+                args["remote_path"].as_str().unwrap_or("")
+            ),
+            None,
+        ),
+        "vm_download" => (
+            format!(
+                "{} -> {}",
+                args["remote_path"].as_str().unwrap_or(""),
+                args["local_path"].as_str().unwrap_or("")
+            ),
+            None,
+        ),
+        "vm_screenshot" => (
+            format!("capture {}", args["output_path"].as_str().unwrap_or("vm-shot.png")),
+            None,
+        ),
+        "vm_hid_type" => {
+            let mut parts = Vec::new();
+            if let Some(t) = args["text"].as_str() {
+                if !t.is_empty() {
+                    parts.push(format!("type \"{}\"", truncate_preview(t, 48)));
+                }
+            }
+            if let Some(k) = args["key"].as_str() {
+                if !k.is_empty() {
+                    parts.push(format!("key [{}]", k));
+                }
+            }
+            (if parts.is_empty() { "hid_type".into() } else { parts.join(" + ") }, None)
+        }
+        "vm_hid_mouse" => {
+            let act = args["action"].as_str().unwrap_or("click");
+            let coords = match (args["x"].as_i64(), args["y"].as_i64()) {
+                (Some(x), Some(y)) => Some([x, y]),
+                _ => None,
+            };
+            let label = if let Some([x, y]) = coords {
+                format!("{} @ ({}, {})", act, x, y)
+            } else {
+                act.to_string()
+            };
+            (label, coords)
+        }
+        "vm_gui_launch" => (
+            format!(
+                "launch {} {}",
+                args["target"].as_str().unwrap_or(""),
+                truncate_preview(args["args"].as_str().unwrap_or(""), 50)
+            )
+            .trim()
+            .to_string(),
+            None,
+        ),
+        "vm_snapshot" => (
+            format!(
+                "{} {}",
+                args["action"].as_str().unwrap_or("list"),
+                args["name"].as_str().unwrap_or("")
+            )
+            .trim()
+            .to_string(),
+            None,
+        ),
+        "vm_lifecycle" => (args["action"].as_str().unwrap_or("start").to_string(), None),
+        "vm_processes" => {
+            if let Some(t) = args["inspect_target"].as_str() {
+                if !t.is_empty() {
+                    return (format!("inspect {}", t), None);
+                }
+            }
+            let f = args["filter"].as_str().unwrap_or("");
+            (if f.is_empty() { "list processes".into() } else { format!("filter '{}'", f) }, None)
+        }
+        "vm_re_triage" => (format!("triage {}", args["path"].as_str().unwrap_or("")), None),
+        "vm_benchmark" => (format!("suite {}", args["suite"].as_str().unwrap_or("vm-audit")), None),
+        "vm_agent_note" => (truncate_preview(args["message"].as_str().unwrap_or(""), 120), None),
+        _ => (name.to_string(), None),
+    }
 }
 
 fn dispatch_tool(name: &str, args: &Value, profile: &VmProfile, root: &Path) -> Result<Value> {
@@ -191,6 +316,17 @@ fn dispatch_tool(name: &str, args: &Value, profile: &VmProfile, root: &Path) -> 
             }
             Ok(res)
         }
+        "vm_hid_mouse" => qmp.mouse_action(
+            args["action"].as_str().unwrap_or("click"),
+            args["x"].as_i64(),
+            args["y"].as_i64(),
+            args["button"].as_str().unwrap_or("left"),
+            1920,
+            1080,
+            args["x2"].as_i64(),
+            args["y2"].as_i64(),
+            args["scroll_clicks"].as_i64().unwrap_or(3),
+        ),
         "vm_gui_launch" => {
             let tgt = args["target"].as_str().unwrap_or("");
             let a = args["args"].as_str().unwrap_or("");
@@ -226,13 +362,15 @@ fn dispatch_tool(name: &str, args: &Value, profile: &VmProfile, root: &Path) -> 
             }
         }
         "vm_benchmark" => ssh.run_benchmark(args["suite"].as_str().unwrap_or("vm-audit")),
+        "vm_agent_note" => Ok(json!({ "ok": true, "message": args["message"].as_str().unwrap_or("") })),
         other => anyhow::bail!("Unknown MCP tool: {}", other),
     }
 }
 
-pub fn run_mcp_stdio(profile_path: &Path, root: &Path) -> Result<()> {
+pub fn run_mcp_stdio(profile_path: &Path, root: &Path, agent_override: Option<&str>) -> Result<()> {
     let stdin = io::stdin();
     let mut stdout = io::stdout();
+    let mut agent_name = normalize_agent_name(agent_override.unwrap_or(""));
 
     for line_res in stdin.lock().lines() {
         let line = match line_res {
@@ -248,15 +386,38 @@ pub fn run_mcp_stdio(profile_path: &Path, root: &Path) -> Result<()> {
         let method = req["method"].as_str().unwrap_or("");
 
         let resp = match method {
-            "initialize" => json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "result": {
-                    "protocolVersion": "2024-11-05",
-                    "capabilities": { "tools": {} },
-                    "serverInfo": { "name": "avyvm-rust-mcp", "version": "2.0.0" }
+            "initialize" => {
+                if agent_override.is_none() {
+                    if let Some(cname) = req["params"]["clientInfo"]["name"].as_str() {
+                        agent_name = normalize_agent_name(cname);
+                    }
                 }
-            }),
+                emit_event(
+                    root,
+                    &AgentEvent {
+                        id: make_call_id("connect"),
+                        ts_ms: now_ms(),
+                        ts_label: now_label(),
+                        agent: agent_name.clone(),
+                        phase: "connected".into(),
+                        tool: "mcp_init".into(),
+                        summary: format!("{} connected to AvyVM MCP", agent_name),
+                        duration_ms: Some(0),
+                        ok: Some(true),
+                        preview: None,
+                        coords: None,
+                    },
+                );
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": {
+                        "protocolVersion": "2024-11-05",
+                        "capabilities": { "tools": {} },
+                        "serverInfo": { "name": "avyvm-rust-mcp", "version": "2.0.0" }
+                    }
+                })
+            }
             "notifications/initialized" => continue,
             "tools/list" => json!({
                 "jsonrpc": "2.0",
@@ -266,23 +427,105 @@ pub fn run_mcp_stdio(profile_path: &Path, root: &Path) -> Result<()> {
             "tools/call" => {
                 let name = req["params"]["name"].as_str().unwrap_or("");
                 let args = &req["params"]["arguments"];
-                let profile = VmProfile::load(profile_path).unwrap_or_else(|_| VmProfile::load(&VmProfile::default_profile_path()).unwrap());
+                let call_id = make_call_id(name);
+                let (summary, coords) = summarize_call(name, args);
+                let started = Instant::now();
+
+                if name == "vm_agent_note" {
+                    emit_event(
+                        root,
+                        &AgentEvent {
+                            id: call_id.clone(),
+                            ts_ms: now_ms(),
+                            ts_label: now_label(),
+                            agent: agent_name.clone(),
+                            phase: "note".into(),
+                            tool: name.into(),
+                            summary: summary.clone(),
+                            duration_ms: Some(0),
+                            ok: Some(true),
+                            preview: None,
+                            coords: None,
+                        },
+                    );
+                } else {
+                    emit_event(
+                        root,
+                        &AgentEvent {
+                            id: call_id.clone(),
+                            ts_ms: now_ms(),
+                            ts_label: now_label(),
+                            agent: agent_name.clone(),
+                            phase: "start".into(),
+                            tool: name.into(),
+                            summary: summary.clone(),
+                            duration_ms: None,
+                            ok: None,
+                            preview: None,
+                            coords,
+                        },
+                    );
+                }
+
+                let profile = VmProfile::load(profile_path)
+                    .unwrap_or_else(|_| VmProfile::load(&VmProfile::default_profile_path()).unwrap());
                 match dispatch_tool(name, args, &profile, root) {
-                    Ok(val) => json!({
-                        "jsonrpc": "2.0",
-                        "id": id,
-                        "result": {
-                            "content": [{ "type": "text", "text": serde_json::to_string_pretty(&val).unwrap_or_default() }]
+                    Ok(val) => {
+                        let dur = started.elapsed().as_millis() as u64;
+                        let is_ok = val["ok"].as_bool().unwrap_or(true);
+                        if name != "vm_agent_note" {
+                            emit_event(
+                                root,
+                                &AgentEvent {
+                                    id: call_id,
+                                    ts_ms: now_ms(),
+                                    ts_label: now_label(),
+                                    agent: agent_name.clone(),
+                                    phase: if is_ok { "done".into() } else { "error".into() },
+                                    tool: name.into(),
+                                    summary,
+                                    duration_ms: Some(dur),
+                                    ok: Some(is_ok),
+                                    preview: extract_result_preview(&val),
+                                    coords,
+                                },
+                            );
                         }
-                    }),
-                    Err(e) => json!({
-                        "jsonrpc": "2.0",
-                        "id": id,
-                        "result": {
-                            "isError": true,
-                            "content": [{ "type": "text", "text": format!("Error: {}", e) }]
-                        }
-                    }),
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "content": [{ "type": "text", "text": serde_json::to_string_pretty(&val).unwrap_or_default() }]
+                            }
+                        })
+                    }
+                    Err(e) => {
+                        let dur = started.elapsed().as_millis() as u64;
+                        emit_event(
+                            root,
+                            &AgentEvent {
+                                id: call_id,
+                                ts_ms: now_ms(),
+                                ts_label: now_label(),
+                                agent: agent_name.clone(),
+                                phase: "error".into(),
+                                tool: name.into(),
+                                summary,
+                                duration_ms: Some(dur),
+                                ok: Some(false),
+                                preview: Some(truncate_preview(&e.to_string(), 320)),
+                                coords,
+                            },
+                        );
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "isError": true,
+                                "content": [{ "type": "text", "text": format!("Error: {}", e) }]
+                            }
+                        })
+                    }
                 }
             }
             _ => json!({

@@ -28,6 +28,11 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
           <span>Overview</span>
         </button>
+        <button class="nav-item" data-view="ailive" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>AI Live</span>
+          <span class="nav-live-dot hidden" id="nav-ai-dot"></span>
+        </button>
         <button class="nav-item" data-view="files" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
           <span>Files &amp; Clipboard</span>
@@ -81,6 +86,10 @@
           <p class="view-sub" id="view-sub">Win10 IoT LTSC 2021 · AvyVM Malware Lab</p>
         </div>
         <div class="topbar-actions">
+          <button class="pill pill-agent-btn" id="pill-agent-live" type="button" title="Jump to AI Live Monitor">
+            <span class="dot" id="pill-agent-dot"></span>
+            <span class="mono" id="pill-agent-text">AI Idle</span>
+          </button>
           <div class="rust-badge mono" title="Native Rust Axum + QMP backend">
             <span class="rust-led"></span>
             <span>RUST 2.0</span>
@@ -218,6 +227,83 @@
                 <button class="btn btn-secondary btn-xs" id="btn-jump-files" type="button">Open Explorer</button>
               </div>
             </div>
+          </div>
+        </section>
+
+        <!-- VIEW 1B: AI LIVE MONITOR -->
+        <section class="view" id="view-ailive">
+          <div class="ai-roster-grid" id="ai-roster">
+            <div class="ai-roster-empty muted">Waiting for AI agents (Antigravity, OpenCode, Codex, Claude, or CLI) to run a tool…</div>
+          </div>
+
+          <div class="ai-stage-grid mt-md">
+            <!-- Left: Live VM Screen + Action HUD -->
+            <div class="card ai-viewport-card">
+              <div class="card-head">
+                <div>
+                  <h2>Live VM Viewport</h2>
+                  <p class="card-sub">Auto-updates on AI screen/input actions · Click reticle tracks AI mouse</p>
+                </div>
+                <div class="row gap-sm">
+                  <label class="toggle-inline">
+                    <input type="checkbox" id="chk-ai-watch" checked>
+                    <span>Watch (1.5s)</span>
+                  </label>
+                  <button class="btn btn-secondary btn-xs" id="btn-ai-snap" type="button">Snap</button>
+                </div>
+              </div>
+              <div class="ai-screen-wrap" id="ai-screen-wrap">
+                <div class="screen-placeholder" id="ai-screen-placeholder">Start AvyVM to watch live desktop activity</div>
+                <img id="ai-screen-img" class="hidden" alt="Live AI VM Viewport">
+                <div class="ai-reticle hidden" id="ai-reticle" aria-hidden="true"></div>
+                <div class="ai-hud-bar mono hidden" id="ai-hud-bar">
+                  <span class="ai-hud-led"></span>
+                  <span id="ai-hud-agent">AGENT</span>
+                  <span class="muted">▸</span>
+                  <span id="ai-hud-cmd">idle</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Real-Time Action Timeline -->
+            <div class="card ai-feed-card">
+              <div class="card-head">
+                <div>
+                  <h2>Real-Time Agent Stream</h2>
+                  <p class="card-sub" id="ai-feed-sub">Live tool calls across Antigravity, OpenCode, Codex &amp; CLI</p>
+                </div>
+                <div class="row gap-sm">
+                  <button class="btn btn-ghost btn-xs" id="btn-ai-clear" type="button">Clear</button>
+                </div>
+              </div>
+              <div class="ai-filter-row" id="ai-filter-row">
+                <button class="btn btn-secondary btn-xs ai-filter active" data-agent="ALL" type="button">All</button>
+                <button class="btn btn-ghost btn-xs ai-filter" data-agent="Antigravity" type="button">Antigravity</button>
+                <button class="btn btn-ghost btn-xs ai-filter" data-agent="OpenCode" type="button">OpenCode</button>
+                <button class="btn btn-ghost btn-xs ai-filter" data-agent="Codex" type="button">Codex</button>
+                <button class="btn btn-ghost btn-xs ai-filter" data-agent="CLI" type="button">CLI</button>
+              </div>
+              <div class="ai-feed-list" id="ai-feed-list">
+                <div class="ai-feed-empty muted">No agent tool calls yet. Connect Antigravity, OpenCode, or Codex below — every command appears here in real time.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Multi-Agent MCP Connect Strip -->
+          <div class="card mt-md">
+            <div class="card-head">
+              <div>
+                <h2>Connect Any AI Agent (Antigravity · OpenCode · Codex)</h2>
+                <p class="card-sub">Every agent using <code>avyvm.exe mcp</code> streams automatically to this monitor</p>
+              </div>
+              <div class="row gap-sm">
+                <button class="btn btn-secondary btn-xs ai-cfg-tab active" data-cfg="antigravity" type="button">Antigravity</button>
+                <button class="btn btn-ghost btn-xs ai-cfg-tab" data-cfg="opencode" type="button">OpenCode</button>
+                <button class="btn btn-ghost btn-xs ai-cfg-tab" data-cfg="codex" type="button">Codex</button>
+                <button class="btn btn-primary btn-xs" id="btn-ai-copy-cfg" type="button">Copy Snippet</button>
+              </div>
+            </div>
+            <pre class="code-box code-pre" id="ai-cfg-box"></pre>
           </div>
         </section>
 

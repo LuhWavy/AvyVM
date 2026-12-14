@@ -10,6 +10,7 @@
 
   const VIEW_META = {
     overview: ["Overview", "Win10 IoT LTSC 2021 · AvyVM Malware Lab"],
+    ailive: ["AI Live Monitor", "Real-time multi-agent activity stream (Antigravity · OpenCode · Codex · CLI)"],
     files: ["Files & Clipboard", "Zero-footprint SFTP transfer & Session 1 clipboard bridge"],
     debug: ["Stealth & Debug", "ScyllaHide hooks, dbgsrv (:5005), benchmarks & QMP memory capture"],
     triage: ["RE Triage & Processes", "Static PE/DIE/entropy analysis & live guest process inspection"],
@@ -110,7 +111,10 @@
     document.getElementById("view-title").textContent = title;
     document.getElementById("view-sub").textContent = sub;
 
-    if (name === "files") {
+    if (name === "ailive") {
+      refreshAgentFeed(true);
+      if (document.getElementById("chk-ai-watch")?.checked) captureAiViewport();
+    } else if (name === "files") {
       loadWorkspace(currentWsPath);
       loadClipboard(false);
     } else if (name === "debug") {
@@ -994,6 +998,253 @@
     document.getElementById("console-drawer").classList.toggle("hidden");
   });
 
+  // ------------------------------------------------------------------
+  // AI Live Multi-Agent Visual Monitor
+  // ------------------------------------------------------------------
+  let aiFilterAgent = "ALL";
+  let aiActiveCfgTab = "antigravity";
+  let aiConfigs = {};
+  let aiLastEventTs = 0;
+  let aiScreenInFlight = false;
+  let aiWatchTimer = null;
+
+  function currentViewName() {
+    return document.querySelector(".nav-item.active")?.dataset.view || "overview";
+  }
+
+  async function captureAiViewport() {
+    if (aiScreenInFlight) return;
+    if (lastStatus && lastStatus.vm?.power_state !== "running") return;
+    aiScreenInFlight = true;
+    try {
+      const blob = await api("/api/screenshot");
+      const img = document.getElementById("ai-screen-img");
+      const ph = document.getElementById("ai-screen-placeholder");
+      if (img) {
+        const oldUrl = img.dataset.blobUrl;
+        const url = URL.createObjectURL(blob);
+        img.src = url;
+        img.dataset.blobUrl = url;
+        img.classList.remove("hidden");
+        if (ph) ph.classList.add("hidden");
+        if (oldUrl) URL.revokeObjectURL(oldUrl);
+      }
+    } catch (_) {
+      // ignore if VM off
+    } finally {
+      aiScreenInFlight = false;
+    }
+  }
+
+  function renderAiConfigSnippet() {
+    const box = document.getElementById("ai-cfg-box");
+    if (!box) return;
+    box.textContent = aiConfigs[aiActiveCfgTab] || "";
+  }
+
+  function renderAgentFeed(data) {
+    const agents = data.agents || [];
+    const active = data.active_calls || [];
+    const events = data.events || [];
+    if (data.configs) {
+      aiConfigs = data.configs;
+      renderAiConfigSnippet();
+    }
+
+    // Update topbar live pill + sidebar pulse dot
+    const pill = document.getElementById("pill-agent-live");
+    const pillText = document.getElementById("pill-agent-text");
+    const navDot = document.getElementById("nav-ai-dot");
+    if (active.length > 0) {
+      const top = active[active.length - 1];
+      if (pill) pill.classList.add("active-live");
+      if (pillText) pillText.textContent = `${top.agent} · ${top.tool}`;
+      if (navDot) navDot.classList.remove("hidden");
+    } else if (agents.some((a) => a.state === "ready")) {
+      const online = agents.find((a) => a.state === "ready");
+      if (pill) pill.classList.remove("active-live");
+      if (pillText) pillText.textContent = `${online.name} · Ready`;
+      if (navDot) navDot.classList.add("hidden");
+    } else {
+      if (pill) pill.classList.remove("active-live");
+      if (pillText) pillText.textContent = "AI Idle";
+      if (navDot) navDot.classList.add("hidden");
+    }
+
+    // Update HUD overlay & click reticle on VM viewport
+    const hud = document.getElementById("ai-hud-bar");
+    const hudAgent = document.getElementById("ai-hud-agent");
+    const hudCmd = document.getElementById("ai-hud-cmd");
+    const reticle = document.getElementById("ai-reticle");
+    const latestEv = events.length ? events[events.length - 1] : null;
+    if (hud && hudAgent && hudCmd) {
+      if (active.length > 0) {
+        const cur = active[active.length - 1];
+        hudAgent.textContent = cur.agent.toUpperCase();
+        hudCmd.textContent = `${cur.tool} — ${cur.summary}`;
+        hud.classList.remove("hidden");
+      } else if (latestEv) {
+        hudAgent.textContent = latestEv.agent.toUpperCase();
+        hudCmd.textContent = `${latestEv.tool} (${latestEv.phase}) — ${latestEv.summary}`;
+        hud.classList.remove("hidden");
+      } else {
+        hud.classList.add("hidden");
+      }
+    }
+    if (reticle) {
+      const withCoords = [...events].reverse().find((e) => Array.isArray(e.coords) && e.coords.length === 2);
+      if (withCoords && (data.server_ts_ms - withCoords.ts_ms) < 15000) {
+        const px = Math.max(0, Math.min(100, (withCoords.coords[0] / 1920) * 100));
+        const py = Math.max(0, Math.min(100, (withCoords.coords[1] / 1080) * 100));
+        reticle.style.left = `${px}%`;
+        reticle.style.top = `${py}%`;
+        reticle.classList.remove("hidden");
+      } else {
+        reticle.classList.add("hidden");
+      }
+    }
+
+    // Auto-snap viewport if a visual/input event just landed
+    if (latestEv && latestEv.ts_ms > aiLastEventTs) {
+      aiLastEventTs = latestEv.ts_ms;
+      if (currentViewName() === "ailive" && ["vm_hid_mouse", "vm_hid_type", "vm_gui_launch", "vm_screenshot", "vm_exec"].includes(latestEv.tool)) {
+        captureAiViewport();
+      }
+    }
+
+    // Only rebuild heavy DOM lists when AI Live tab is visible
+    if (currentViewName() !== "ailive") return;
+
+    const rosterEl = document.getElementById("ai-roster");
+    if (rosterEl) {
+      if (agents.length === 0) {
+        rosterEl.innerHTML = `<div class="ai-roster-empty muted">Waiting for AI agents (Antigravity, OpenCode, Codex, Claude, or CLI) to run a tool…</div>`;
+      } else {
+        rosterEl.innerHTML = agents.map((a) => {
+          const stateLabel = a.state === "running" ? "EXECUTING" : a.state === "ready" ? "ONLINE" : "IDLE";
+          const detail = a.active_summary || a.last_summary || "Connected";
+          return `
+            <div class="ai-agent-card ${esc(a.state)}">
+              <div class="ai-agent-head">
+                <div class="ai-agent-name"><span class="ai-agent-led"></span>${esc(a.name)}</div>
+                <span class="badge ${a.state === "running" ? "ok" : ""}">${stateLabel}</span>
+              </div>
+              <div class="ai-agent-last mono" title="${esc(detail)}">${esc(detail)}</div>
+              <div class="ai-agent-meta mono">
+                <span>${a.calls} calls${a.errors ? ` · ${a.errors} err` : ""}</span>
+                <span>avg ${a.avg_ms} ms</span>
+              </div>
+            </div>`;
+        }).join("");
+      }
+    }
+
+    // Collapse paired start+done events by id so each tool call renders as one clean live card
+    const byId = new Map();
+    for (const ev of events) {
+      if (aiFilterAgent !== "ALL" && ev.agent.toLowerCase() !== aiFilterAgent.toLowerCase()) continue;
+      byId.set(ev.id, ev);
+    }
+    const merged = Array.from(byId.values()).reverse().slice(0, 80);
+    const listEl = document.getElementById("ai-feed-list");
+    if (listEl) {
+      if (merged.length === 0) {
+        listEl.innerHTML = `<div class="ai-feed-empty muted">No agent tool calls yet for filter "${esc(aiFilterAgent)}".</div>`;
+      } else {
+        listEl.innerHTML = merged.map((ev) => {
+          const statusChip =
+            ev.phase === "start" ? "RUNNING…" :
+            ev.phase === "connected" ? "CONNECTED" :
+            ev.phase === "note" ? "NOTE" :
+            ev.phase === "error" || ev.ok === false ? `ERR · ${ev.duration_ms ?? 0}ms` :
+            `OK · ${ev.duration_ms ?? 0}ms`;
+          return `
+            <div class="ai-ev-item phase-${esc(ev.phase)}">
+              <div class="ai-ev-top">
+                <div class="ai-ev-left">
+                  <span class="ai-agent-tag">${esc(ev.agent)}</span>
+                  <span class="ai-tool-tag">${esc(ev.tool)}</span>
+                </div>
+                <div class="ai-ev-right">
+                  <span>${esc(statusChip)}</span>
+                  <span>${esc(ev.ts_label)}</span>
+                </div>
+              </div>
+              <div class="ai-ev-summary">${esc(ev.summary)}</div>
+              ${ev.preview ? `<pre class="ai-ev-preview">${esc(ev.preview)}</pre>` : ""}
+            </div>`;
+        }).join("");
+      }
+    }
+  }
+
+  async function refreshAgentFeed(force = false) {
+    try {
+      const data = await api("/api/agent-feed?limit=160");
+      renderAgentFeed(data);
+    } catch (_) {
+      if (force) logLine("Agent feed temporarily unavailable");
+    }
+  }
+
+  document.getElementById("pill-agent-live")?.addEventListener("click", () => switchView("ailive"));
+  document.getElementById("btn-ai-snap")?.addEventListener("click", () => captureAiViewport());
+  document.getElementById("btn-ai-clear")?.addEventListener("click", async () => {
+    try {
+      await api("/api/agent-feed/clear", { method: "POST", json: {} });
+      toast("Cleared AI Live stream");
+      refreshAgentFeed(true);
+    } catch (err) { toast(err.message, "err"); }
+  });
+  document.querySelectorAll(".ai-filter").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      aiFilterAgent = btn.dataset.agent;
+      document.querySelectorAll(".ai-filter").forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle("active", on);
+        b.classList.toggle("btn-secondary", on);
+        b.classList.toggle("btn-ghost", !on);
+      });
+      refreshAgentFeed(true);
+    });
+  });
+  document.querySelectorAll(".ai-cfg-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      aiActiveCfgTab = btn.dataset.cfg;
+      document.querySelectorAll(".ai-cfg-tab").forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle("active", on);
+        b.classList.toggle("btn-secondary", on);
+        b.classList.toggle("btn-ghost", !on);
+      });
+      renderAiConfigSnippet();
+    });
+  });
+  document.getElementById("btn-ai-copy-cfg")?.addEventListener("click", () => {
+    const txt = document.getElementById("ai-cfg-box")?.textContent || "";
+    if (!txt) return;
+    navigator.clipboard.writeText(txt);
+    toast(`Copied ${aiActiveCfgTab} MCP config`);
+  });
+
+  function syncAiWatchLoop() {
+    if (aiWatchTimer) { clearInterval(aiWatchTimer); aiWatchTimer = null; }
+    aiWatchTimer = setInterval(() => {
+      if (currentViewName() === "ailive" && document.getElementById("chk-ai-watch")?.checked) {
+        captureAiViewport();
+      }
+    }, 1500);
+  }
+  syncAiWatchLoop();
+
+  // Fast agent telemetry loop (900ms on AI Live tab, 2500ms elsewhere)
+  setInterval(() => {
+    if (currentViewName() === "ailive") refreshAgentFeed(false);
+  }, 900);
+  setInterval(() => {
+    if (currentViewName() !== "ailive") refreshAgentFeed(false);
+  }, 2500);
+
   // Heartbeat & initial boot
   setInterval(() => {
     api("/api/heartbeat", { method: "POST", json: {} }).catch(() => {});
@@ -1001,6 +1252,7 @@
   setInterval(refreshStatus, 6000);
 
   logLine("AvyVM Control Center initialized");
+  refreshAgentFeed(false);
   refreshStatus().then(() => {
     if (lastStatus?.vm?.power_state === "running") captureScreen();
   });

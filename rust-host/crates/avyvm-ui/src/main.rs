@@ -10,6 +10,7 @@ use avyvm_core::sync::{
     drop_dir_path, read_host_clipboard_text, run_sync_daemon, status_file_path,
     write_host_clipboard_text,
 };
+use avyvm_core::telemetry::{clear_events, read_feed};
 use axum::{
     body::Bytes,
     extract::{DefaultBodyLimit, Query, State},
@@ -448,6 +449,61 @@ async fn api_snapshots_get(State(st): State<Arc<AppState>>, headers: HeaderMap) 
         Ok(Err(e)) => err_resp(e),
         Err(e) => err_resp(e.into()),
     }
+}
+
+async fn api_agent_feed_get(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    if let Err(r) = check_auth(&headers, &st) { return r; }
+    let since = q.get("since").and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+    let limit = q.get("limit").and_then(|v| v.parse::<usize>().ok()).unwrap_or(120);
+    let mut feed = read_feed(&st.root, since, limit);
+    let rust_cli = st.root.join("rust-host").join("target").join("release").join("avyvm.exe");
+    let cli_str = rust_cli.to_string_lossy().into_owned();
+    let prof_str = st.profile_path.to_string_lossy().into_owned();
+
+    let antigravity_cfg = serde_json::to_string_pretty(&json!({
+        "mcpServers": {
+            "avyvm-control": {
+                "command": cli_str,
+                "args": ["--agent", "Antigravity", "mcp", "--profile", prof_str]
+            }
+        }
+    }))
+    .unwrap_or_default();
+
+    let opencode_cfg = serde_json::to_string_pretty(&json!({
+        "mcp": {
+            "avyvm-control": {
+                "type": "local",
+                "command": [cli_str, "--agent", "OpenCode", "mcp", "--profile", prof_str],
+                "enabled": true
+            }
+        }
+    }))
+    .unwrap_or_default();
+
+    let cli_toml = cli_str.replace('\\', "\\\\");
+    let prof_toml = prof_str.replace('\\', "\\\\");
+    let codex_cfg = format!(
+        "[mcp_servers.avyvm-control]\ncommand = \"{}\"\nargs = [\"--agent\", \"Codex\", \"mcp\", \"--profile\", \"{}\"]\n",
+        cli_toml, prof_toml
+    );
+
+    feed["configs"] = json!({
+        "antigravity": antigravity_cfg,
+        "opencode": opencode_cfg,
+        "codex": codex_cfg
+    });
+    Json(feed).into_response()
+}
+
+async fn api_agent_feed_clear(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if let Err(r) = check_auth(&headers, &st) { return r; }
+    clear_events(&st.root);
+    Json(json!({ "ok": true, "cleared": true })).into_response()
 }
 
 async fn api_profile_get(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
@@ -1095,6 +1151,8 @@ async fn main() -> Result<()> {
         .route("/api/processes", get(api_processes))
         .route("/api/processes/inspect", get(api_processes_inspect))
         .route("/api/snapshots", get(api_snapshots_get).post(api_snapshots_post))
+        .route("/api/agent-feed", get(api_agent_feed_get))
+        .route("/api/agent-feed/clear", post(api_agent_feed_clear))
         .route("/api/profile", get(api_profile_get).post(api_profile_post))
         .route("/api/files/upload", post(api_upload).layer(DefaultBodyLimit::max(256 * 1024 * 1024)))
         .route("/api/heartbeat", post(api_heartbeat))
