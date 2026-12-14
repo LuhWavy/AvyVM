@@ -305,9 +305,9 @@ def generate_all(out_dir: Path, clean: bool = True) -> list[Path]:
         ('t11_oem_strings.bin', build_type11(0x0E10, ['Acer System', 'PH315-52-78VL', 'Covini_CFS'])),
         ('t12_sys_config.bin',  build_type12(0x0C00, ['BIOS Recovery: F2 Setup / F12 Boot Menu'])),
 
-        # Type 20: Memory Device Mapped Address (matches QEMU 6 GiB Type 17 0x1100 & Type 19 0x1300/0x1301)
+        # Type 20: Memory Device Mapped Address (matches QEMU 8 GiB Type 17 0x1100 & Type 19 0x1300/0x1301)
         ('t20_01_low.bin',  build_type20(0x1400, 0, 2097151, 0x1100, 0x1300)),
-        ('t20_02_high.bin', build_type20(0x1401, 4194304, 8388607, 0x1100, 0x1301)),
+        ('t20_02_high.bin', build_type20(0x1401, 4194304, 10485759, 0x1100, 0x1301)),
 
         # Type 22: Portable Battery
         ('t22_battery.bin', build_type22(0x1600)),

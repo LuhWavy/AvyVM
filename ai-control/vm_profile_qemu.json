@@ -15,7 +15,7 @@
   "qemu_launcher": "C:\\Users\\malek\\.gemini\\antigravity\\scratch\\undetected-vm\\windows-host\\qemu\\launch.py",
   "qemu_snapshot_manager": "C:\\Users\\malek\\.gemini\\antigravity\\scratch\\undetected-vm\\windows-host\\qemu\\snapshot_manager.py",
   "qemu_clipboard_bridge": "C:\\Users\\malek\\.gemini\\antigravity\\scratch\\undetected-vm\\windows-host\\qemu\\clipboard_bridge.py",
-  "qemu_memory_mb": 6144,
+  "qemu_memory_mb": 8192,
   "qemu_cpu_brand": "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz",
   "qemu_stealth": true,
   "qemu_usb_tablet": true,

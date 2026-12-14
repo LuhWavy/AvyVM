@@ -9,7 +9,7 @@
 ## Key Capabilities
 
 ### 1. Custom QEMU 11.1.3 WHPX Runtime + Stealth OVMF (`windows-host/qemu-native/`)
-- **Hardware & Firmware Stealth (Round 3 Max-Stealth):** `-accel whpx,hyperv=off`, `-cpu qemu64,+aes,hypervisor=off,model-id="Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz"`, `-smp 12,sockets=1,cores=6,threads=2`, patched `hw/smbios/smbios.c` DMTF ordering + Type 4 clocks/BGA1440/L1-L3 cache handles, 37 injected OEM SMBIOS tables (48 total `RSMB` structures), `FACP Preferred_PM_Profile = 2` (Mobile) + OEM C2/C3 latencies (`101`/`1001`), custom `ssdt-thermal.aml` (`PNP0C0B` Fan + `TZ00` ThermalZone), zero QEMU DSDT/MADT artifacts (`0x0402` removed, `PNP0A06` -> `PNP0C02`, numeric `_UID`s, `DRAC` -> `PDRC`, `PRTP`/`PRTA` -> `PR00`/`AR00`, `LNK`/`GSI` -> `PIR`/`API`, `PHPR` -> `PCHP`, OEM `HPET._STA`, SCI-only MADT IRQ 9 override), Intel MAC `3c:fd:fe:9a:41:28`, Chicony USB HID (`04f2:b604` `usb-tablet`), and paired Intel UHD 630 PCI VGA (`8086:3e9b`) across QEMU `vga-pci.c` and patched OVMF `edk2-x86_64-code.fd` (`patch_ovmf_stealth.py`: `INSYDE` vendor, `ACRSYS` BGRT, matte-graphite `LogoDxe` palette).
+- **Hardware & Firmware Stealth + Performance (Round 3 Max-Stealth):** `-accel whpx,hyperv=off`, `-cpu Skylake-Client-noTSX-IBRS,-arat,hypervisor=off,vmx=off,mpx=off,intel-pt=off,level=0x14,family=6,model=158,stepping=10,model-id="Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz"` (full AVX2/FMA/SSE4.2/AES-NI/BMI2/PCID/INVPCID), `-m 8192` (8 GiB), `-smp 12,sockets=1,cores=6,threads=2`, QCOW2 `cache=writeback,discard=unmap,detect-zeroes=unmap,l2-cache-size=16M`, `vgamem_mb=128`, host `ABOVE_NORMAL_PRIORITY_CLASS`, patched `hw/smbios/smbios.c` DMTF ordering + Type 4 clocks/BGA1440/L1-L3 cache handles, 37 injected OEM SMBIOS tables (48 total `RSMB` structures), `FACP Preferred_PM_Profile = 2` (Mobile) + OEM C2/C3 latencies (`101`/`1001`), custom `ssdt-thermal.aml` (`PNP0C0B` Fan + `TZ00` ThermalZone), zero QEMU DSDT/MADT artifacts (`0x0402` removed, `PNP0A06` -> `PNP0C02`, numeric `_UID`s, `DRAC` -> `PDRC`, `PRTP`/`PRTA` -> `PR00`/`AR00`, `LNK`/`GSI` -> `PIR`/`API`, `PHPR` -> `PCHP`, OEM `HPET._STA`, SCI-only MADT IRQ 9 override), Intel MAC `3c:fd:fe:9a:41:28`, Chicony USB HID (`04f2:b604` `usb-tablet`), and paired Intel UHD 630 PCI VGA (`8086:3e9b`) across QEMU `vga-pci.c` and patched OVMF `edk2-x86_64-code.fd` (`patch_ovmf_stealth.py`: `INSYDE` vendor, `ACRSYS` BGRT, matte-graphite `LogoDxe` palette).
 - **`AvyVM` SDL2 UX Patches (`ui/sdl2.c`):**
   - Window titled **`AvyVM - Press K+L (or Ctrl-Alt-G) to unlock mouse`**.
   - **`K+L` Mouse Unlock:** Frees relative & `usb-tablet` grab cleanly without auto re-grabbing on hover until you click back inside the VM window or press `K+L` again.
@@ -86,9 +86,9 @@ AvyVM/
 - **Snapshots (VM must be stopped):**
   ```powershell
   python windows-host\qemu\snapshot_manager.py list
-  python windows-host\qemu\snapshot_manager.py restore avyvm-max-stealth
+  python windows-host\qemu\snapshot_manager.py restore avyvm-max-stealth-fast
   ```
 - **Shortcuts Inside VM:**
   - Unlock grabbed cursor: **`K+L`** (or `Ctrl+Alt+G`).
   - Drop host files onto the **AvyVM** window -> lands on VM `Desktop` + staged for `Ctrl+V`.
-  - Clean max-stealth snapshot with Brave + Microsoft runtimes + instant sync + `AVYHOOK` + `AvyWiperShield` + purged ghost PnP: **`avyvm-max-stealth`**.
+  - Clean max-stealth + performance snapshot (8 GiB RAM, Skylake AVX2, Ultimate Performance, UI/NTFS/Brave tuned, Brave + runtimes + instant sync + `AVYHOOK` + `AvyWiperShield`): **`avyvm-max-stealth-fast`**.

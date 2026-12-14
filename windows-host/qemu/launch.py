@@ -53,7 +53,13 @@ def qemu_args(args, rt):
     if args.stealth:
         brand = args.cpu_brand or STEALTH_DEFAULT_CPU_BRAND
         accel = 'whpx,hyperv=off'
-        cpu = f'qemu64,+aes,hypervisor=off,model-id={brand}'
+        # Skylake-Client (Coffee Lake Family 6 Model 158 Stepping 10): unlocks AVX2/FMA/SSE4.2/BMI1/BMI2/AES/XSAVE/PCID/INVPCID
+        # for 2-4x faster DWM/WARP rendering & guest responsiveness while keeping authentic i7-9750H CPUID.
+        cpu = (
+            'Skylake-Client-noTSX-IBRS,-arat,hypervisor=off,vmx=off,mpx=off,'
+            'intel-pt=off,level=0x14,'
+            f'family=6,model=158,stepping=10,model-id={brand}'
+        )
         nic_dev = f'e1000,netdev=net0,mac={STEALTH_DEFAULT_MAC}'
     else:
         accel = 'whpx'
@@ -68,10 +74,10 @@ def qemu_args(args, rt):
         '-rtc', 'base=localtime',
         '-drive', f'if=pflash,format=raw,unit=0,readonly=on,file={rt["code"]}',
         '-drive', f'if=pflash,format=raw,unit=1,file={VARS}',
-        '-drive', f'if=none,id=osdisk,format=qcow2,file={OVERLAY}',
+        '-drive', f'if=none,id=osdisk,format=qcow2,cache=writeback,discard=unmap,detect-zeroes=unmap,l2-cache-size=16M,file={OVERLAY}',
         '-device', 'ide-hd,drive=osdisk,bus=ide.0',
         '-vga', 'none',
-        '-device', f'VGA,addr=01.0,edid=on,xres={int(args.res.lower().split("x", 1)[0])},yres={int(args.res.lower().split("x", 1)[1])},vgamem_mb=64',
+        '-device', f'VGA,addr=01.0,edid=on,xres={int(args.res.lower().split("x", 1)[0])},yres={int(args.res.lower().split("x", 1)[1])},vgamem_mb=128',
         '-netdev', netdev,
         '-device', nic_dev,
         '-qmp', f'tcp:127.0.0.1:{args.qmp_port},server=on,wait=off',
@@ -108,7 +114,7 @@ def main():
                         help='QEMU runtime binary (default: custom-11.1.3 with --stealth, else stock-11.1.0).')
     parser.add_argument('--stealth', action='store_true',
                         help='Use custom-11.1.3 with WHPX hyperv=off, hypervisor=off, +aes, Acer SMBIOS, and Intel MAC.')
-    parser.add_argument('--memory', type=int, default=6144, help='Guest RAM in MiB (default 6144 / 6 GiB).')
+    parser.add_argument('--memory', type=int, default=8192, help='Guest RAM in MiB (default 8192 / 8 GiB).')
     parser.add_argument('--res', default='1920x1080',
                         help='Default VGA EDID resolution WxH (default: 1920x1080).')
     parser.add_argument('--cpu-brand', default=None,
@@ -190,14 +196,29 @@ def main():
             pass
         env = os.environ.copy()
         env['QEMU_DROP_QUEUE'] = str(drop_queue)
-        proc = subprocess.Popen(command, cwd=str(rt['dir']), env=env)
+        # Boost QEMU host process priority slightly to reduce UI/mouse scheduling jitter
+        qemu_flags = getattr(subprocess, 'ABOVE_NORMAL_PRIORITY_CLASS', 0)
+        proc = subprocess.Popen(command, cwd=str(rt['dir']), env=env, creationflags=qemu_flags)
         if not args.no_auto_sync:
+            rust_cli = HERE.parent.parent / 'rust-host' / 'target' / 'release' / 'avyvm.exe'
             auto_sync = HERE / 'auto_sync.py'
-            if auto_sync.is_file():
+            flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+            if rust_cli.is_file():
+                try:
+                    subprocess.Popen(
+                        [str(rust_cli), 'sync', '--watch-pid', str(proc.pid)],
+                        cwd=str(HERE),
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        creationflags=flags,
+                    )
+                except Exception as exc:
+                    print(f'Warning: failed to start avyvm.exe sync: {exc}', flush=True)
+            elif auto_sync.is_file():
                 py_dir = Path(sys.executable).parent
                 pyw = py_dir / 'pythonw.exe'
                 sync_py = str(pyw) if pyw.is_file() else sys.executable
-                flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
                 try:
                     subprocess.Popen(
                         [sync_py, str(auto_sync), '--watch-pid', str(proc.pid)],
