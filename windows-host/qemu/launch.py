@@ -20,6 +20,7 @@ STEALTH_DEFAULT_MAC = '3c:fd:fe:9a:41:28'
 STEALTH_SMBIOS_ARGS = [
     '-smbios', 'type=0,vendor=Insyde Corp.,version=V1.12,date=07/28/2020,release=1.12',
     '-smbios', 'type=2,manufacturer=CFL,product=Covini_CFS,version=V1.12,serial=NBQ5411004009000E32600',
+    '-smbios', 'type=4,max-speed=4500,current-speed=2600',
 ]
 BASE = HERE / 'disk' / 'win10-ltsc-copy.qcow2'
 OVERLAY = HERE / 'disk' / 'win10-ltsc-session.qcow2'
@@ -61,8 +62,9 @@ def qemu_args(args, rt):
     netdev = f'user,id=net0,hostfwd=tcp:127.0.0.1:{args.ssh_port}-:22'
     if args.debug_port is not None:
         netdev += f',hostfwd=tcp:127.0.0.1:{args.debug_port}-:5005'
+    smp_arg = '12,sockets=1,cores=6,threads=2' if args.stealth else '4'
     command = [str(rt['qemu']), '-L', str(rt['share']), '-name', 'Win10-LTSC-QEMU-Baseline',
-        '-machine', 'q35', '-accel', accel, '-cpu', cpu, '-m', str(args.memory), '-smp', '4',
+        '-machine', 'q35', '-accel', accel, '-cpu', cpu, '-m', str(args.memory), '-smp', smp_arg,
         '-rtc', 'base=localtime',
         '-drive', f'if=pflash,format=raw,unit=0,readonly=on,file={rt["code"]}',
         '-drive', f'if=pflash,format=raw,unit=1,file={VARS}',

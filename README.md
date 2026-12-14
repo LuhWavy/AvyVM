@@ -8,8 +8,8 @@
 
 ## Key Capabilities
 
-### 1. Custom QEMU 11.1.3 WHPX Runtime (`windows-host/qemu-native/`)
-- **Hardware & Firmware Stealth:** `-accel whpx,hyperv=off`, `-cpu qemu64,+aes,hypervisor=off,model-id="Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz"`, patched `hw/smbios/smbios.c` DMTF ordering + Type 4 L1/L2/L3 cache handles, 37 injected OEM SMBIOS tables (48 total `RSMB` structures), `FACP Preferred_PM_Profile = 2` (Mobile), custom `ssdt-thermal.aml` (`PNP0C0B` Fan + `TZ00` ThermalZone), Intel MAC `3c:fd:fe:9a:41:28`, and Intel ICH9 USB 2.0 (`usb-tablet` smooth absolute pointer).
+### 1. Custom QEMU 11.1.3 WHPX Runtime + Stealth OVMF (`windows-host/qemu-native/`)
+- **Hardware & Firmware Stealth (Round 3 Max-Stealth):** `-accel whpx,hyperv=off`, `-cpu qemu64,+aes,hypervisor=off,model-id="Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz"`, `-smp 12,sockets=1,cores=6,threads=2`, patched `hw/smbios/smbios.c` DMTF ordering + Type 4 clocks/BGA1440/L1-L3 cache handles, 37 injected OEM SMBIOS tables (48 total `RSMB` structures), `FACP Preferred_PM_Profile = 2` (Mobile) + OEM C2/C3 latencies (`101`/`1001`), custom `ssdt-thermal.aml` (`PNP0C0B` Fan + `TZ00` ThermalZone), zero QEMU DSDT/MADT artifacts (`0x0402` removed, `PNP0A06` -> `PNP0C02`, numeric `_UID`s, `DRAC` -> `PDRC`, `PRTP`/`PRTA` -> `PR00`/`AR00`, `LNK`/`GSI` -> `PIR`/`API`, `PHPR` -> `PCHP`, OEM `HPET._STA`, SCI-only MADT IRQ 9 override), Intel MAC `3c:fd:fe:9a:41:28`, Chicony USB HID (`04f2:b604` `usb-tablet`), and paired Intel UHD 630 PCI VGA (`8086:3e9b`) across QEMU `vga-pci.c` and patched OVMF `edk2-x86_64-code.fd` (`patch_ovmf_stealth.py`: `INSYDE` vendor, `ACRSYS` BGRT, matte-graphite `LogoDxe` palette).
 - **`AvyVM` SDL2 UX Patches (`ui/sdl2.c`):**
   - Window titled **`AvyVM - Press K+L (or Ctrl-Alt-G) to unlock mouse`**.
   - **`K+L` Mouse Unlock:** Frees relative & `usb-tablet` grab cleanly without auto re-grabbing on hover until you click back inside the VM window or press `K+L` again.
@@ -33,7 +33,7 @@ Deployed under `C:\Users\Alex\Tools\AVYHOOK\` inside the guest (with raw `x64dbg
 - **`rust-host/crates/avyvm-core`:** Zero-Python native Rust core implementing QMP TCP control + fast pure-Rust PPM-to-PNG screendump encoding, hidden-console OpenSSH/SCP guest orchestration, offline QCOW2 + UEFI snapshot management, Win32 native clipboard/VM-Drop sync daemon (~2 MB RAM), and millisecond PE/entropy/SHA-256 triage.
 - **`rust-host/crates/avyvm-cli` (`avyvm.exe`, `1.57 MB`):** Unified native CLI, background `sync` daemon, and JSON-RPC 2.0 stdio **MCP server** (`avyvm mcp`).
 - **`rust-host/crates/avyvm-ui` (`avyvm-control-center.exe`, `3.20 MB`):** Multi-threaded async **Axum + Tokio** Control Center desktop app (`X-Control-Token` auth, 30+ API endpoints, 256 MiB drag-and-drop upload, live QMP framebuffer viewer, ScyllaHide configurator, benchmarks, process inspector, RAM dumper, and snapshot manager).
-- **Animated Obsidian Glass UI (`control-center/ui/motion.css` & `motion.js`):** 60fps GPU-accelerated ambient aurora & drifting micro-grid, cursor-tracking specular spotlight borders, spring-physics sliding sidebar active pill, staggered card cascades, sonar telemetry pulse rings, live topbar ECG waveform + `RUST CORE v2.0` badge, click ripple bursts, framebuffer capture scanner sweep, holographic drop overlay, and spring countdown toasts.
+- **Monochrome Interactive UI (`control-center/ui/motion.css` & `motion.js`):** Strict matte-graphite monochrome industrial palette (zero neon/AI gradients, zero click-ripple bursts) with a 60fps cursor-reactive physics dot-matrix `<canvas id="bg-field">`, sliding sidebar indicator, smooth framebuffer capture feedback, drag-and-drop overlay, and clean countdown toasts.
 
 ### 5. `AvyWiperShield v2.4` Safe Dynamic Debugging Suite (`tools/avy-wiper-shield/`)
 Built for safely analyzing and dynamically debugging **wiper-protected & VMProtect-packed malware** in real time without modifying a single target image byte (`vmp-crc` safe):
@@ -47,11 +47,11 @@ Built for safely analyzing and dynamically debugging **wiper-protected & VMProte
 
 | Suite | Scope / State | Verified Result | Source / Report |
 | :--- | :--- | :--- | :--- |
-| **Al-Khaser v0.82 (`--sleep 1`)** | Round 2 hardened QEMU 11.1.3 WHPX (`stealth-mode on`) | **`337 / 345` (`97.68%` clean)**; QEMU `10/10`, VBox `52/52`, VMware `39/39`, WMI SMBIOS/Sensors `14/14` | [docs/08-alkhaser-benchmark-report.md](docs/08-alkhaser-benchmark-report.md) |
-| **Al-Khaser (`ANALYSIS_TOOLS` + `QEMU`)** | With `deskbridge.exe` + `AVYHOOK` deployed | **`58 / 58` (`100.0%` clean, `0` bad)** | Live run (`al-khaser.exe`) |
+| **Al-Khaser v0.82 (`--sleep 1`)** | Round 3 max-stealth QEMU 11.1.3 WHPX + Stealth OVMF (`stealth-mode on`) | **`337 / 345` (`97.68%` clean)**; QEMU `10/10`, VBox `52/52`, VMware `39/39`, WMI SMBIOS/Sensors `14/14`, Tools `48/48` | [docs/08-alkhaser-benchmark-report.md](docs/08-alkhaser-benchmark-report.md) |
+| **VMAware v2.8.2** | Official 84-check cross-platform VM fingerprinter | **`4 / 84` (`80 / 84` = `95.24%` clean; `VM brand: Unknown`, `VM type: Unknown`)** — zero QEMU/OVMF/ACPI/device/logo/thread detections | [docs/08-alkhaser-benchmark-report.md](docs/08-alkhaser-benchmark-report.md) |
+| **`vm-audit.exe --json`** | Native 24-check QEMU WHPX guest audit | **`3 / 24` hard detects (`19 / 24 PASS`)** — `7/7` CPUID, `6/6` Firmware, `HW-01/02/03`, `OS-01/02` all PASS; only WHPX timing & no-VFIO GPU remain | [verification/](verification/) |
 | **Al-Khaser Active Debugging** | `AVYHOOK_cli.exe` + `AVYHOOK.dp64` + ScyllaHide `[AVYHOOK]` (`DEBUG + INJECTION + ANALYSIS_TOOLS`) | **`92 / 95` clean** (3 remaining: `ThreadHideFromDebugger` anti-hook meta-check, `NtYieldExecution`, SSH `ProcessJob`) | Live run + [docs/09-debugging-stealth-and-ai-toolkit.md](docs/09-debugging-stealth-and-ai-toolkit.md) |
 | **`anti-debug-audit.exe --json`** | Idle stealth mode (`testsigning off`) | **`0 / 13` detected (`CLEAN_NO_DEBUGGER_INDICATORS`)** | Native audit |
-| **`vm-audit.exe --json`** | Native 24-check QEMU WHPX guest audit | **`6 / 24` hard detects** (unchanged across `deskbridge` & `AVYHOOK`) | [verification/](verification/) |
 
 ---
 
@@ -86,9 +86,9 @@ AvyVM/
 - **Snapshots (VM must be stopped):**
   ```powershell
   python windows-host\qemu\snapshot_manager.py list
-  python windows-host\qemu\snapshot_manager.py restore avyvm-ready-avyhook
+  python windows-host\qemu\snapshot_manager.py restore avyvm-max-stealth
   ```
 - **Shortcuts Inside VM:**
   - Unlock grabbed cursor: **`K+L`** (or `Ctrl+Alt+G`).
   - Drop host files onto the **AvyVM** window -> lands on VM `Desktop` + staged for `Ctrl+V`.
-  - Clean snapshot with Brave + Microsoft runtimes + instant sync + `AVYHOOK`: **`avyvm-ready-avyhook`**.
+  - Clean max-stealth snapshot with Brave + Microsoft runtimes + instant sync + `AVYHOOK` + `AvyWiperShield` + purged ghost PnP: **`avyvm-max-stealth`**.

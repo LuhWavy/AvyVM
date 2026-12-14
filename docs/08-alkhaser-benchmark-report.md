@@ -87,13 +87,37 @@ Every single non-environmental, non-upstream-bug VM detection that can be addres
 
 ---
 
-## 5. Side-by-Side Comparison of All Live Benchmarks (Round 2)
+## 5. Round 3 Max-Stealth Hardening (QEMU 11.1.3 + OVMF + Topology)
 
-*(All benchmarks ran live on the same Round 2 custom QEMU 11.1.3 `--stealth` + hardened Windows 10 LTSC guest. Heuristic benchmarks only—NOT a real VMProtect binary test.)*
+To push AvyVM to the practical maximum stealth ceiling on Windows/WHPX without GPU passthrough, every remaining fixable detection across `VMAware v2.8.2` (`9/84`) and `vm-audit.exe` (`6/24`) was eliminated and verified live:
 
-| Benchmark Suite | Scope | Stock QEMU 11.1.0 | Custom QEMU 11.1.3 (Round 1) | Custom QEMU 11.1.3 (Round 2) | Remaining Notes |
-| --- | --- | :---: | :---: | :---: | --- |
-| **`Al-Khaser v0.82`** (`a14ba9f0`, 345 checks) | Anti-VM, Sandbox, Timing, Anti-Debug, Analysis Tools | *(not run)* | `321 / 345` (`24 [BAD]`) | **`337 / 345` (`97.68%` clean; `8 [BAD]`)** | **10/10 QEMU**, **134/135 HV-specific**, **48/48 tools**, **0** WMI-sensor/SMBIOS hits; only SSH context (5), upstream `Generic.cpp` quirk (1), `VDRVROOT` (1), WHPX `CPUID` timing (1). |
-| **`vm-audit.exe`** (in-repo C++20, 24 checks) | CPUID, Timing, Firmware, PCI/Disk/MAC/GPU, OS artifacts | `16 / 24` hard (`15/24` w/ `--cpu-brand`) | `6 / 24` hard (`16` pass) | **`6 / 24` hard (`16` pass, 7/7 CPUID PASS)** | **3 WHPX ceilings:** `TIME-01/02` (`24,078` cyc, `145.05x`), `HW-04` (software DXGI). **2 OVMF:** `FW-04` (`BGRT="EDK2"`), `OS-01` (`EDK II - 10000`). **1 VGA+HID:** `HW-01` (`1234:1111` Bochs VGA + optional `0627:0001` `usb-tablet`). |
-| **`VMAware v2.8.2`** (official open-source, 84 checks) | Broad cross-platform VM fingerprinting | `15 / 84` (`QEMU+KVM Hyper-V`, 100%) | `9 / 84` (`QEMU`, 100%) | **`9 / 84` (`QEMU`, 100%)** | `VMID`, `HYPERVISOR_BIT`, `HYPERVISOR_STR`, `DISK`, `SINGLE_STEP`, `POWER_CAPABILITIES` all clean. Remaining 9: `THREAD_MISMATCH` (`4` vs `12`), `DEVICES` (`usb-tablet` `0x6270001`), `FIRMWARE` (`0x0402`), `ACPI_SIGNATURE` (`PNP0A06`), `BOOT_LOGO` (OVMF BGRT), and 4 WHPX ceilings (`GPU_CAPABILITIES`, `TIMER` `260.6x`, `CLOCK`, `TRAP`). |
-| **`anti-debug-audit.exe`** (in-repo C++20, 13 checks) | Live guest debugger exposure (`stealth-mode on`) | N/A | `0 / 13` (`CLEAN`) | **`0 / 13` (`CLEAN_NO_DEBUGGER_INDICATORS`)** | Zero active debuggers, PEB/NtQIP/DR0–DR7/SharedUserData/process/window indicators clean. |
+1. **CPU Topology & SMBIOS Type 4 Alignment (`VMAware THREAD_MISMATCH`):**
+   - Updated `windows-host/qemu/launch.py` stealth preset from `-smp 4` to `-smp 12,sockets=1,cores=6,threads=2` and added `-smbios type=4,max-speed=4500,current-speed=2600`, matching the spoofed `Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz` (`6C / 12T`, `2.60 GHz` base / `4.50 GHz` boost) and Type 7 L1/L2/L3 cache sizes.
+   - Patched `hw/smbios/smbios.c` Type 4 fields: `voltage = 0x89` (`0.9V`), `external_clock = 100` (`100 MHz`), `processor_upgrade = 0x34` (`BGA1440`).
+2. **USB HID & Paired VGA PCI Identity (`vm-audit HW-01` & `VMAware DEVICES`):**
+   - Patched `hw/usb/dev-hid.c` VID:PID from QEMU `0x0627:0x0001` to Chicony Electronics `0x04f2:0xb604` (tablet), `0x04f2:0x0939` (mouse), and `0x04f2:0x0833` (keyboard).
+   - Patched `hw/display/vga-pci.c` (`0x1234:0x1111` -> `0x8086:0x3e9b`, Intel UHD Graphics 630) **paired** with `QemuVideoDxe`'s `gQemuVideoCardList` inside `edk2-x86_64-code.fd` (`windows-host/qemu-native/patch_ovmf_stealth.py`) so UEFI GOP remains `1920x1080` while Windows sees `PCI\VEN_8086&DEV_3E9B&SUBSYS_13431025`.
+   - Purged 11 disconnected legacy PnP ghost entries (`VEN_1234`, `VID_0627`, `VEN_80EE`, `ACPI\QEMU0002`, `QEMU_VIRTUAL_CPU_VERSION_2.5+`) inside the guest.
+3. **OVMF Firmware Volume Hardening (`vm-audit FW-04`, `OS-01`, `VMAware BOOT_LOGO`):**
+   - Built deterministic, round-trip-verified LZMA patcher `windows-host/qemu-native/patch_ovmf_stealth.py` on `edk2-x86_64-code.fd`:
+     - UTF-16LE `FirmwareVendor` `"EDK II"` -> `"INSYDE"` (`SystemBiosVersion = "INSYDE - 10000"`, `OS-01 PASS`).
+     - `BootGraphicsResourceTableDxe` / `AcpiTableDxe` / `TdTcg2Dxe` / `TcgDxe`: replaced `"EDK2    "` / `"INTEL "` with `"ACRS    "` / `"ACRPRDCT"` / `"ACRSYS"` (adjusting GCC's `sub rax, imm32` delta so `OemRevision=2` + `CreatorId="    "` stay exact; `FW-04 PASS`).
+     - `LogoDxe` 256-color HII palette remapped to matte-graphite monochrome (`BGRT` CRC changed to `0xbabbb820`; defeats `VMAware BOOT_LOGO` while preserving a valid ACPI `BGRT`).
+4. **Full QEMU ACPI / DSDT / MADT / FADT OEM Cleanup (`VMAware FIRMWARE` & `ACPI_SIGNATURE`):**
+   - Disabled `build_dbg_aml()` (`OperationRegion("DBG", SystemIO, 0x0402, 1)` + `DBUG`/`DBGB`) in `hw/i386/acpi-build.c`.
+   - Replaced all 6 `PNP0A06` resource containers with standard `PNP0C02` and replaced English QEMU `_UID` strings (`"CPU Hotplug resources"`, `"PCI Hotplug resources"`, `"Memory hotplug resources"`, `"DIMM devices"`, `"SMI resources"`, `"GPE0 resources"`) with numeric IDs `10`–`15`.
+   - Renamed Q35 DRAM controller `DRAC` -> `PDRC`, PCI routing tables `PRTP`/`PRTA` -> `PR00`/`AR00`, PIRQ/GSI links `LNKA..H`/`GSIA..H` -> `PIRA..H`/`APIA..H`, and `PHPR` -> `PCHP`.
+   - Simplified `HPET._STA` to standard OEM `Return (0x0F)` (removing QEMU `HPTM`/`VEND`/`PRD` check), set FADT `plvl2_lat = 101` / `plvl3_lat = 1001` (replacing `0xfff`), and limited MADT PCI IRQ overrides in `hw/i386/acpi-common.c` to the standard ACPI SCI `IRQ 9`.
+
+---
+
+## 6. Side-by-Side Comparison of All Live Benchmarks (Stock -> Round 3)
+
+*(All benchmarks ran live on the same Round 3 custom QEMU 11.1.3 `--stealth` + patched OVMF + hardened Windows 10 LTSC guest, saved as synced snapshot `avyvm-max-stealth`. Heuristic benchmarks only—NOT a real VMProtect binary test.)*
+
+| Benchmark Suite | Scope | Stock QEMU 11.1.0 | Custom QEMU 11.1.3 (R1) | Custom QEMU 11.1.3 (R2) | Custom QEMU 11.1.3 + Stealth OVMF (R3) | Remaining Notes (R3) |
+| --- | --- | :---: | :---: | :---: | :---: | --- |
+| **`Al-Khaser v0.82`** (`a14ba9f0`, 345 checks) | Anti-VM, Sandbox, Timing, Anti-Debug, Analysis Tools | *(not run)* | `321 / 345` (`24 [BAD]`) | `337 / 345` (`8 [BAD]`) | **`337 / 345` (`97.68%` clean; `8 [BAD]`)** | **10/10 QEMU**, **134/135 HV-specific**, **48/48 tools**, **14/14 WMI sensors**; only SSH context (5), upstream `Generic.cpp` quirk (1), `VDRVROOT` (1), WHPX `CPUID` timing (1). |
+| **`vm-audit.exe`** (in-repo C++20, 24 checks) | CPUID, Timing, Firmware, PCI/Disk/MAC/GPU, OS artifacts | `16 / 24` hard | `6 / 24` hard (`16` pass) | `6 / 24` hard (`16` pass) | **`3 / 24` hard (`19 / 24 PASS`, `0` fixable hard detects)** | **7/7 CPUID PASS**, **6/6 Firmware PASS**, **HW-01/02/03 PASS**, **OS-01/02 PASS**. Only the 3 inherent WHPX/no-VFIO ceilings remain: `TIME-01/02` (`25,636` cyc, `154.4x`), `HW-04` (software DXGI). |
+| **`VMAware v2.8.2`** (official open-source, 84 checks) | Broad cross-platform VM fingerprinting | `15 / 84` (`QEMU+KVM Hyper-V`) | `9 / 84` (`QEMU`) | `9 / 84` (`QEMU`) | **`4 / 84` (`80 / 84` = `95.24%` clean; `VM brand: Unknown`, `VM type: Unknown`)** | **ZERO QEMU/OVMF/ACPI/Firmware/Device/BootLogo/Thread detections left.** Only the 4 inherent WHPX/no-VFIO ceilings remain: `GPU_CAPABILITIES`, `TIMER` (`243.7x`), `TRAP`, `CLOCK`. |
+| **`anti-debug-audit.exe`** (in-repo C++20, 13 checks) | Live guest debugger exposure (`stealth-mode on`) | N/A | `0 / 13` (`CLEAN`) | `0 / 13` (`CLEAN`) | **`0 / 13` (`CLEAN_NO_DEBUGGER_INDICATORS`)** | Zero active debuggers, PEB/NtQIP/DR0–DR7/SharedUserData/process/window indicators clean. |
