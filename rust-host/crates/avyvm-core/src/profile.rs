@@ -64,7 +64,7 @@ fn default_audit_exe() -> String { r"C:\Users\Alex\vm-audit.exe".into() }
 fn default_debug_tools_dir() -> String { r"C:\Users\Alex\Tools".into() }
 fn default_ai_work_dir() -> String { r"C:\Users\Alex\Desktop\ai work".into() }
 fn default_benchmarks_dir() -> String { r"C:\Users\Alex\Tools\Benchmarks".into() }
-fn default_mem() -> u32 { 6144 }
+fn default_mem() -> u32 { 8192 }
 fn default_cpu() -> String { "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz".into() }
 fn default_true() -> bool { true }
 

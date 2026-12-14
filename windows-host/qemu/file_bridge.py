@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 PROJECT_ROOT = HERE.parent.parent
 PROFILE_PATH = PROJECT_ROOT / 'ai-control' / 'vm_profile_qemu.json'
 DEFAULT_GUEST_INBOX = 'C:/Users/Alex/Desktop/ai work/Inbox'
-DEFAULT_HOST_DOWNLOADS = Path.home() / 'Desktop' / 'VM-Downloads'
+DEFAULT_HOST_DOWNLOADS = Path.home() / 'Desktop' / 'AvyVM' / 'VM-Downloads'
 
 
 def load_ssh_cfg(profile_path: Path = PROFILE_PATH) -> dict:

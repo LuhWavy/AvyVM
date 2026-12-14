@@ -29,7 +29,7 @@ UI_DIR = HERE / "ui"
 INSTANCE_FILE = HERE / ".instance.json"
 DEFAULT_PROFILE_PATH = AI_CONTROL_DIR / "vm_profile_qemu.json"
 MCP_SNIPPET_PATH = AI_CONTROL_DIR / "mcp-config-qemu-snippet.json"
-VM_DOWNLOADS_DIR = Path.home() / "Desktop" / "VM-Downloads"
+VM_DOWNLOADS_DIR = Path.home() / "Desktop" / "AvyVM" / "VM-Downloads"
 
 if str(AI_CONTROL_DIR) not in sys.path:
     sys.path.insert(0, str(AI_CONTROL_DIR))
@@ -41,7 +41,7 @@ from vm_mcp_server import TOOLS_SPEC  # noqa: E402
 AUTO_SYNC_SCRIPT = PROJECT_ROOT / "windows-host" / "qemu" / "auto_sync.py"
 AUTO_SYNC_STATUS = PROJECT_ROOT / "windows-host" / "qemu" / ".auto_sync_status.json"
 AUTO_SYNC_LOCK = PROJECT_ROOT / "windows-host" / "qemu" / ".auto_sync.lock"
-AUTO_SYNC_DROP_DIR = Path.home() / "Desktop" / "VM-Drop"
+AUTO_SYNC_DROP_DIR = Path.home() / "Desktop" / "AvyVM" / "VM-Drop"
 
 
 def _win_pid_alive(pid: Optional[int]) -> bool:

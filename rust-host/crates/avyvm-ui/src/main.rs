@@ -1,3 +1,5 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use anyhow::Result;
 use avyvm_core::lifecycle::VmLifecycle;
 use avyvm_core::profile::VmProfile;
@@ -187,7 +189,7 @@ fn sanitize_filename(name: &str) -> Result<String> {
 
 fn downloads_dir() -> PathBuf {
     let home = std::env::var("USERPROFILE").unwrap_or_else(|_| ".".into());
-    PathBuf::from(home).join("Desktop").join("VM-Downloads")
+    PathBuf::from(home).join("Desktop").join("AvyVM").join("VM-Downloads")
 }
 
 // ---------- Static UI Routes ----------
@@ -1048,6 +1050,24 @@ async fn main() -> Result<()> {
     let profile_path = args.profile.unwrap_or_else(VmProfile::default_profile_path);
     let ui_dir = root.join("control-center").join("ui");
     let instance_file = root.join("control-center").join(".instance.json");
+
+    if !args.server_only {
+        if let Ok(raw) = fs::read_to_string(&instance_file) {
+            if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+                if let (Some(port), Some(url)) = (v["port"].as_u64(), v["url"].as_str()) {
+                    if std::net::TcpStream::connect_timeout(
+                        &SocketAddr::from(([127, 0, 0, 1], port as u16)),
+                        Duration::from_millis(250),
+                    )
+                    .is_ok()
+                    {
+                        open_chromeless_app(url, &root);
+                        return Ok(());
+                    }
+                }
+            }
+        }
+    }
 
     let token = gen_token();
     let shutdown = Arc::new(AtomicBool::new(false));

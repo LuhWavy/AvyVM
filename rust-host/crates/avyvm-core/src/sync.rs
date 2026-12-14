@@ -36,7 +36,7 @@ pub fn status_file_path(project_root: &Path) -> PathBuf {
 
 pub fn drop_dir_path() -> PathBuf {
     let home = std::env::var("USERPROFILE").unwrap_or_else(|_| ".".into());
-    PathBuf::from(home).join("Desktop").join("VM-Drop")
+    PathBuf::from(home).join("Desktop").join("AvyVM").join("VM-Drop")
 }
 
 pub fn read_host_clipboard_text() -> Option<String> {
