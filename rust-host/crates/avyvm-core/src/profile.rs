@@ -64,8 +64,8 @@ fn default_audit_exe() -> String { r"C:\Users\Alex\vm-audit.exe".into() }
 fn default_debug_tools_dir() -> String { r"C:\Users\Alex\Tools".into() }
 fn default_ai_work_dir() -> String { r"C:\Users\Alex\Desktop\ai work".into() }
 fn default_benchmarks_dir() -> String { r"C:\Users\Alex\Tools\Benchmarks".into() }
-fn default_mem() -> u32 { 8192 }
-fn default_cpu() -> String { "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz".into() }
+fn default_mem() -> u32 { 0 }
+fn default_cpu() -> String { "auto".into() }
 fn default_true() -> bool { true }
 
 impl VmProfile {
@@ -90,11 +90,44 @@ impl VmProfile {
                 }
             }
         }
-        let fallback = PathBuf::from(r"C:\Users\malek\.gemini\antigravity\scratch\undetected-vm");
-        if fallback.is_dir() {
-            return fallback;
+        if let Ok(home) = std::env::var("USERPROFILE") {
+            let h = PathBuf::from(home);
+            // Pointer file created by Setup-AvyVM.ps1
+            let ptr_file = h.join("Desktop").join("AvyVM").join(".avyvm-root");
+            if let Ok(raw) = fs::read_to_string(&ptr_file) {
+                let p = PathBuf::from(raw.trim());
+                if p.join("ai-control").join("vm_profile_qemu.json").is_file() {
+                    return p;
+                }
+            }
+            for cand in [
+                h.join("Desktop").join("AvyVM").join("Project"),
+                h.join("AvyVM"),
+                h.join(".gemini").join("antigravity").join("scratch").join("undetected-vm"),
+            ] {
+                if cand.join("ai-control").join("vm_profile_qemu.json").is_file() {
+                    return cand;
+                }
+            }
         }
         std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+    }
+
+    fn resolve_portable_path(raw: &str, root: &Path, default_rel: &str) -> String {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            let p = Path::new(trimmed);
+            if p.is_absolute() && p.exists() {
+                return trimmed.to_string();
+            }
+            if !p.is_absolute() {
+                let joined = root.join(p);
+                if joined.exists() {
+                    return joined.to_string_lossy().into_owned();
+                }
+            }
+        }
+        root.join(default_rel).to_string_lossy().into_owned()
     }
 
     pub fn default_profile_path() -> PathBuf {
@@ -106,8 +139,13 @@ impl VmProfile {
     pub fn load(path: &Path) -> Result<Self> {
         let raw = fs::read_to_string(path)
             .with_context(|| format!("Failed to read VM profile at {}", path.display()))?;
-        let prof: VmProfile = serde_json::from_str(&raw)
+        let mut prof: VmProfile = serde_json::from_str(&raw)
             .with_context(|| format!("Failed to parse VM profile JSON at {}", path.display()))?;
+        let root = Self::find_project_root();
+        prof.ssh_key = Self::resolve_portable_path(&prof.ssh_key, &root, r"ai-control\keys\vm_ed25519");
+        prof.qemu_launcher = Self::resolve_portable_path(&prof.qemu_launcher, &root, r"windows-host\qemu\launch.py");
+        prof.qemu_snapshot_manager = Self::resolve_portable_path(&prof.qemu_snapshot_manager, &root, r"windows-host\qemu\snapshot_manager.py");
+        prof.qemu_clipboard_bridge = Self::resolve_portable_path(&prof.qemu_clipboard_bridge, &root, r"windows-host\qemu\clipboard_bridge.py");
         Ok(prof)
     }
 

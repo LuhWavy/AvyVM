@@ -271,17 +271,27 @@ def build_type41(handle: int, ref_des: str, dev_type: int, instance: int, bus: i
     return pack_smbios_struct(41, handle, body, [ref_des])
 
 
-def generate_all(out_dir: Path, clean: bool = True) -> list[Path]:
+def generate_all(out_dir: Path, clean: bool = True, memory_mb: int = 8192, cores: int = 6, l3_kb: int = 12288) -> list[Path]:
     if clean and out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    # Scale L1/L2 caches proportionally to core count (32KB L1i + 32KB L1d + 256KB L2 per core)
+    l1_kb = max(64, cores * 32)
+    l2_kb = max(512, cores * 256)
+
+    # Type 20 memory map: Q35 maps low 2 GiB (0..2097151 KB) below PCI hole, remainder above 4 GiB (4194304 KB)
+    low_mb = min(memory_mb, 2048)
+    high_mb = max(0, memory_mb - low_mb)
+    low_end_kb = low_mb * 1024 - 1
+    high_end_kb = 4194304 + high_mb * 1024 - 1
+
     entries: list[tuple[str, bytes]] = [
-        # Type 7: CPU L1/L2/L3 caches (i7-9750H style)
-        ('t07_01_l1i.bin', build_type7(0x0700, 'L1 Cache', 1, 192, 192, 0x03, 0x07)),
-        ('t07_02_l1d.bin', build_type7(0x0701, 'L1 Cache', 1, 192, 192, 0x04, 0x07)),
-        ('t07_03_l2.bin',  build_type7(0x0702, 'L2 Cache', 2, 1536, 1536, 0x05, 0x05)),
-        ('t07_04_l3.bin',  build_type7(0x0703, 'L3 Cache', 3, 12288, 12288, 0x05, 0x08)),
+        # Type 7: CPU L1/L2/L3 caches (matched to spoofed Coffee Lake / Kaby Lake SKU)
+        ('t07_01_l1i.bin', build_type7(0x0700, 'L1 Cache', 1, l1_kb, l1_kb, 0x03, 0x07)),
+        ('t07_02_l1d.bin', build_type7(0x0701, 'L1 Cache', 1, l1_kb, l1_kb, 0x04, 0x07)),
+        ('t07_03_l2.bin',  build_type7(0x0702, 'L2 Cache', 2, l2_kb, l2_kb, 0x05, 0x05)),
+        ('t07_04_l3.bin',  build_type7(0x0703, 'L3 Cache', 3, l3_kb, l3_kb, 0x05, 0x08)),
 
         # Type 8: Motherboard / Laptop Port Connectors
         ('t08_01_usb1.bin',   build_type8(0x0800, 'JUSB1', 'USB 3.1 Gen1 Port 1', 0x12, 0x10)),
@@ -305,9 +315,9 @@ def generate_all(out_dir: Path, clean: bool = True) -> list[Path]:
         ('t11_oem_strings.bin', build_type11(0x0E10, ['Acer System', 'PH315-52-78VL', 'Covini_CFS'])),
         ('t12_sys_config.bin',  build_type12(0x0C00, ['BIOS Recovery: F2 Setup / F12 Boot Menu'])),
 
-        # Type 20: Memory Device Mapped Address (matches QEMU 8 GiB Type 17 0x1100 & Type 19 0x1300/0x1301)
-        ('t20_01_low.bin',  build_type20(0x1400, 0, 2097151, 0x1100, 0x1300)),
-        ('t20_02_high.bin', build_type20(0x1401, 4194304, 10485759, 0x1100, 0x1301)),
+        # Type 20: Memory Device Mapped Address (dynamically matched to guest RAM)
+        ('t20_01_low.bin',  build_type20(0x1400, 0, low_end_kb, 0x1100, 0x1300)),
+        *( [('t20_02_high.bin', build_type20(0x1401, 4194304, high_end_kb, 0x1100, 0x1301))] if high_mb > 0 else [] ),
 
         # Type 22: Portable Battery
         ('t22_battery.bin', build_type22(0x1600)),
@@ -348,17 +358,21 @@ def generate_all(out_dir: Path, clean: bool = True) -> list[Path]:
         p.write_bytes(raw)
         written.append(p)
         _ = (stype, consumed)
+    (out_dir / '.profile_sig').write_text(f'{memory_mb}:{cores}:{l3_kb}\n', encoding='ascii')
     return written
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out-dir', type=Path, default=DEFAULT_OUT_DIR)
+    parser.add_argument('--memory', type=int, default=8192, help='Guest RAM in MiB (default 8192).')
+    parser.add_argument('--cores', type=int, default=6, help='Physical CPU cores (default 6).')
+    parser.add_argument('--l3-kb', type=int, default=12288, help='L3 cache size in KiB (default 12288).')
     parser.add_argument('--no-clean', action='store_true')
     args = parser.parse_args()
 
-    files = generate_all(args.out_dir, clean=not args.no_clean)
-    print(f'[OK] Generated and validated {len(files)} SMBIOS binary structures in {args.out_dir}')
+    files = generate_all(args.out_dir, clean=not args.no_clean, memory_mb=args.memory, cores=args.cores, l3_kb=args.l3_kb)
+    print(f'[OK] Generated and validated {len(files)} SMBIOS binary structures in {args.out_dir} ({args.memory} MiB, {args.cores}C, L3={args.l3_kb} KiB)')
     return 0
 
 

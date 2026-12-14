@@ -568,6 +568,21 @@ class VMProfile:
             if auto_create:
                 profile.save(path)
 
+        def _resolve_rel(raw_val: str, default_rel: str) -> str:
+            if raw_val:
+                p = Path(raw_val)
+                if p.is_absolute() and p.exists():
+                    return str(p)
+                if not p.is_absolute():
+                    cand = PROJECT_ROOT / p
+                    if cand.exists():
+                        return str(cand)
+            return str(PROJECT_ROOT / default_rel)
+
+        profile.ssh_key = _resolve_rel(profile.ssh_key, "ai-control/keys/vm_ed25519")
+        profile.qemu_launcher = _resolve_rel(profile.qemu_launcher, "windows-host/qemu/launch.py")
+        profile.qemu_snapshot_manager = _resolve_rel(profile.qemu_snapshot_manager, "windows-host/qemu/snapshot_manager.py")
+        profile.qemu_clipboard_bridge = _resolve_rel(profile.qemu_clipboard_bridge, "windows-host/qemu/clipboard_bridge.py")
         profile.vboxmanage = detect_vboxmanage(profile.vboxmanage)
         return profile
 
@@ -899,10 +914,11 @@ class VMController:
                 args.append("--stealth")
             else:
                 args.extend(["--runtime", "custom-11.1.3"])
-            mem = int(memory_mb or self.profile.qemu_memory_mb)
-            args.extend(["--memory", str(mem)])
+            mem = int(memory_mb or self.profile.qemu_memory_mb or 0)
+            if mem >= 2048:
+                args.extend(["--memory", str(mem)])
             brand = cpu_brand if cpu_brand is not None else self.profile.qemu_cpu_brand
-            if brand:
+            if brand and str(brand).lower() != "auto":
                 args.extend(["--cpu-brand", str(brand)])
             args.extend(["--ssh-port", str(self.profile.ssh_port)])
             args.extend(["--qmp-port", str(self.profile.qmp_port)])

@@ -10,8 +10,9 @@
 
 ### 1. Custom QEMU 11.1.3 WHPX Runtime + Stealth OVMF (`windows-host/qemu-native/`)
 - **Hardware & Firmware Stealth + Performance (Round 3 Max-Stealth):** `-accel whpx,hyperv=off`, `-cpu Skylake-Client-noTSX-IBRS,-arat,hypervisor=off,vmx=off,mpx=off,intel-pt=off,level=0x14,family=6,model=158,stepping=10,model-id="Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz"` (full AVX2/FMA/SSE4.2/AES-NI/BMI2/PCID/INVPCID), `-m 8192` (8 GiB), `-smp 12,sockets=1,cores=6,threads=2`, QCOW2 `cache=writeback,discard=unmap,detect-zeroes=unmap,l2-cache-size=16M`, `vgamem_mb=128`, host `ABOVE_NORMAL_PRIORITY_CLASS`, patched `hw/smbios/smbios.c` DMTF ordering + Type 4 clocks/BGA1440/L1-L3 cache handles, 37 injected OEM SMBIOS tables (48 total `RSMB` structures), `FACP Preferred_PM_Profile = 2` (Mobile) + OEM C2/C3 latencies (`101`/`1001`), custom `ssdt-thermal.aml` (`PNP0C0B` Fan + `TZ00` ThermalZone), zero QEMU DSDT/MADT artifacts (`0x0402` removed, `PNP0A06` -> `PNP0C02`, numeric `_UID`s, `DRAC` -> `PDRC`, `PRTP`/`PRTA` -> `PR00`/`AR00`, `LNK`/`GSI` -> `PIR`/`API`, `PHPR` -> `PCHP`, OEM `HPET._STA`, SCI-only MADT IRQ 9 override), Intel MAC `3c:fd:fe:9a:41:28`, Chicony USB HID (`04f2:b604` `usb-tablet`), and paired Intel UHD 630 PCI VGA (`8086:3e9b`) across QEMU `vga-pci.c` and patched OVMF `edk2-x86_64-code.fd` (`patch_ovmf_stealth.py`: `INSYDE` vendor, `ACRSYS` BGRT, matte-graphite `LogoDxe` palette).
-- **`AvyVM` SDL2 UX Patches (`ui/sdl2.c`):**
+- **`AvyVM` SDL2 UX & 144 Hz Display Pacing (`ui/sdl2.c`, `include/ui/console.h`, `hw/display/edid-generate.c`):**
   - Window titled **`AvyVM - Press K+L (or Ctrl-Alt-G) to unlock mouse`**.
+  - **144 Hz Host Frame Pacing + 144 Hz EDID:** Lowered QEMU's display refresh interval from `30 ms` (`33 Hz`) / `10 ms` (`100 Hz`) down to **`7 ms` (`~144 Hz`)** and raised `AUO B156HAN08.2` EDID refresh timing to `144 Hz` (`165 Hz` max) for silky-smooth host SDL2 cursor & window updates on high-refresh monitors *(note: Windows `BasicDisplay.sys` internally reports `64 Hz` without physical GPU passthrough, while the host SDL2 window presents up to ~144 Hz)*.
   - **`K+L` Mouse Unlock:** Frees relative & `usb-tablet` grab cleanly without auto re-grabbing on hover until you click back inside the VM window or press `K+L` again.
   - **Direct `SDL_DROPFILE` Capture:** Dropping host files directly onto the QEMU window triggers zero SPICE/vdagent drivers—instead QEMU writes dropped paths to `QEMU_DROP_QUEUE`.
 
@@ -75,20 +76,31 @@ AvyVM/
 
 ---
 
-## Quick Usage (Windows Host)
+## Quick Usage & Multi-Device Portability (PC / Smaller Laptop)
 
-- **Launch Control Center UI (Rust Core):** Double-click **`AvyVM.lnk`** on Desktop (launches `rust-host\target\release\avyvm-control-center.exe`).
+- **Launch Control Center UI (Native Rust GUI):** Double-click **`Desktop\AvyVM.exe`** (zero console window flash, embedded icon, single-instance reuse).
+- **Desktop Layout:** Only **`Desktop\AvyVM.exe`** + **`Desktop\AvyVM\`** (`VM-Drop`, `VM-Downloads`, `Project`, `Scripts`).
+- **Auto-Adaptive Hardware Scaling (`launch.py`):** Automatically scales guest RAM (`12 GiB` on >=28 GiB PCs, `8 GiB` on 16 GiB, `6 GiB` on 12 GiB, `4 GiB` on 8 GiB laptops), matches authentic Intel CPU SKU & thread count (`i7-9750H` 12T / `i5-9300H` 8T / `i5-7300HQ` 4T -> zero `VMAware THREAD_MISMATCH`), regenerates matching SMBIOS Type 7/20 tables, and adapts WHPX CPU flags for both **Intel and AMD Ryzen** hosts.
+- **Move to Another PC or Smaller Laptop:**
+  1. Power off AvyVM and export the complete self-contained bundle (repo + QEMU 11.1.3 + QCOW2 disks + SSH keys + Rust binaries) onto a USB SSD or shared folder:
+     ```powershell
+     .\Export-Portable-Bundle.ps1 -Destination "E:\AvyVM-Portable"
+     ```
+  2. Copy that folder onto your other PC or laptop and run once:
+     ```powershell
+     powershell -ExecutionPolicy Bypass -File .\Setup-AvyVM.ps1
+     ```
+     *(Checks WHPX/Python/OpenSSH, locks SSH key ACLs to the new Windows user, verifies relative QCOW2 backing path, generates device-matched SMBIOS tables, and installs `Desktop\AvyVM.exe` + `Desktop\AvyVM\`.)*
 - **Build Rust Host Suite (`avyvm.exe` & `avyvm-control-center.exe`):**
   ```powershell
   cd rust-host; cargo build --release
   ```
-- **Start / Stop VM from Desktop:** **`Start AvyVM.bat`** / **`Stop AvyVM.bat`** (`launch.py --stealth --debug-port 5005` auto-starts `auto_sync.py`).
 - **Snapshots (VM must be stopped):**
   ```powershell
-  python windows-host\qemu\snapshot_manager.py list
-  python windows-host\qemu\snapshot_manager.py restore avyvm-max-stealth-fast
+  rust-host\target\release\avyvm.exe snapshot list
+  rust-host\target\release\avyvm.exe snapshot restore avyvm-max-stealth-fast
   ```
 - **Shortcuts Inside VM:**
   - Unlock grabbed cursor: **`K+L`** (or `Ctrl+Alt+G`).
   - Drop host files onto the **AvyVM** window -> lands on VM `Desktop` + staged for `Ctrl+V`.
-  - Clean max-stealth + performance snapshot (8 GiB RAM, Skylake AVX2, Ultimate Performance, UI/NTFS/Brave tuned, Brave + runtimes + instant sync + `AVYHOOK` + `AvyWiperShield`): **`avyvm-max-stealth-fast`**.
+  - Clean max-stealth + performance snapshot: **`avyvm-max-stealth-fast`**.

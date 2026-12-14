@@ -83,11 +83,14 @@ impl VmLifecycle {
             }
             let mut args = vec![
                 launcher.to_string_lossy().into_owned(),
-                "--memory".into(), self.profile.qemu_memory_mb.to_string(),
                 "--qmp-port".into(), self.profile.qmp_port.to_string(),
                 "--ssh-port".into(), self.profile.ssh_port.to_string(),
                 "--debug-port".into(), self.profile.qemu_debug_port_forward.to_string(),
             ];
+            if self.profile.qemu_memory_mb >= 2048 {
+                args.push("--memory".into());
+                args.push(self.profile.qemu_memory_mb.to_string());
+            }
             if self.profile.qemu_stealth {
                 args.push("--stealth".into());
             }
