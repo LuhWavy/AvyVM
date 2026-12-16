@@ -281,7 +281,20 @@ try {
     Write-Step "Post-hardening sshd status: $((Get-Service -Name sshd -ErrorAction SilentlyContinue).Status)"
 } catch {}
 
-# 6. Run initial vm-audit.exe --json baseline
+# 6. Run AvyVM full malware-lab suite provisioner if bundled in payload
+$avyToolsScript = Join-Path $payloadDir 'Install-AvyVMTools.ps1'
+if (Test-Path -LiteralPath $avyToolsScript) {
+    Write-Step "Running Install-AvyVMTools.ps1 (deskbridge, AVYHOOK, AvyWiperShield, benchmarks)..."
+    try {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $avyToolsScript -PayloadDir $payloadDir
+        Write-Step "  Install-AvyVMTools.ps1 exited with code $LASTEXITCODE"
+    }
+    catch {
+        Write-Step "  Install-AvyVMTools.ps1 error: $($_.Exception.Message)"
+    }
+}
+
+# 7. Run initial vm-audit.exe --json baseline
 $auditExe = Join-Path $TargetDir 'vm-audit.exe'
 $auditOut = Join-Path $TargetDir 'audit-initial.json'
 if (Test-Path -LiteralPath $auditExe) {
@@ -296,7 +309,7 @@ if (Test-Path -LiteralPath $auditExe) {
     }
 }
 
-# 7. Write completion marker
+# 8. Write completion marker
 $markerPath = Join-Path $TargetDir 'SETUP_COMPLETE.txt'
 $markerText = @"
 STATUS=COMPLETE

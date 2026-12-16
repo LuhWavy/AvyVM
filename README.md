@@ -76,6 +76,30 @@ AvyVM/
 
 ---
 
+## One-Click Fresh Windows Setup (Bring Only Your Win10 LTSC ISO)
+
+Setting up AvyVM on a **brand-new Windows 10/11 PC or laptop** requires **no manual compilation** (QEMU 11.1.3 WHPX, stealth OVMF, Rust Control Center/CLI, `deskbridge`, `AVYHOOK`, `AvyWiperShield`, and audit binaries are auto-downloaded and SHA-256 verified from GitHub Releases `LuhWavy/AvyVM` `v1.0.0-runtime`).
+
+1. Clone this repository:
+   ```powershell
+   git clone https://github.com/LuhWavy/AvyVM.git
+   cd AvyVM
+   ```
+2. Bring your **Windows 10 IoT Enterprise LTSC 2021 x64 `.iso`** and either:
+   - **Double-click `Install-AvyVM.bat`** (opens a file picker for your `.iso`, or drag-and-drop the `.iso` directly onto `Install-AvyVM.bat`), **or**
+   - Run from PowerShell:
+     ```powershell
+     powershell -ExecutionPolicy Bypass -File .\Setup-AvyVM.ps1 -IsoPath "C:\path\to\Win10_IoT_LTSC_2021.iso"
+     ```
+3. **What happens automatically:**
+   - Enables **Windows Hypervisor Platform (WHPX)** (prompts for 1 reboot if newly enabled) and installs **Python 3** / **OpenSSH Client** / **GitHub CLI** if missing.
+   - Downloads & verifies `avyvm-runtime-win64.zip` from `LuhWavy/AvyVM` Releases.
+   - Generates a fresh device-unique Ed25519 SSH keypair & random guest admin password.
+   - Unattendedly installs Windows 10 IoT Enterprise LTSC 2021 into a fresh thin-provisioned QCOW2 disk on custom stealth QEMU 11.1.3, provisions OpenSSH, `guest-hardening`, `deskbridge` (`\UserDeskBridge`), `AVYHOOK` (x64dbg + ScyllaHide `[AVYHOOK]` + DIE + PE-bear + Sysinternals, all PE-scrubbed), `AvyWiperShield v2.4`, and audit tools — with **zero malware (`B6L.exe`-free)**.
+   - Shuts down cleanly and captures **one ready, synced snapshot (`avyvm-clean-max`)** with matching UEFI variables, then installs **`Desktop\AvyVM.exe`** + **`Desktop\AvyVM\`**.
+
+---
+
 ## Quick Usage & Multi-Device Portability (PC / Smaller Laptop)
 
 - **Launch Control Center UI (Native Rust GUI):** Double-click **`Desktop\AvyVM.exe`** (zero console window flash, embedded icon, single-instance reuse).

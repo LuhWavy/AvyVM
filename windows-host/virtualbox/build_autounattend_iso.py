@@ -861,6 +861,11 @@ def main() -> int:
         default=None,
         help="Optional path to also write autounattend.xml for inspection",
     )
+    parser.add_argument(
+        "--include-avyvm-tools",
+        action="store_true",
+        help="Bundle AvyVM guest tools (deskbridge, AVYHOOK, AvyWiperShield, anti-debug-audit, Install-AvyVMTools.ps1)",
+    )
     args = parser.parse_args()
 
     resolved_password = args.password or os.environ.get("VM_ADMIN_PASSWORD")
@@ -942,6 +947,29 @@ def main() -> int:
         print(f"[ OK ] Bundled offline OpenSSH-Win64.zip ({args.openssh_zip.stat().st_size:,} bytes)")
     else:
         print("[WARN] Offline OpenSSH-Win64.zip not found; SetupInsideVM will fall back to Windows Capability.")
+
+    # Optional AvyVM full malware-lab payload (deskbridge, AVYHOOK, AvyWiperShield, anti-debug-audit)
+    if args.include_avyvm_tools:
+        avy_files = [
+            ("Payload/Install-AvyVMTools.ps1", project_root / "windows-host" / "qemu" / "Install-AvyVMTools.ps1"),
+            ("Payload/deskbridge.exe", project_root / "windows-host" / "qemu" / "deskbridge" / "deskbridge.exe"),
+            ("Payload/anti-debug-audit.exe", project_root / "debug-audit" / "build" / "anti-debug-audit.exe"),
+            ("Payload/avyhook/AVYHOOK.dp64", project_root / "windows-host" / "qemu" / "avyhook" / "AVYHOOK.dp64"),
+            ("Payload/avyhook/AVYHOOK.dp32", project_root / "windows-host" / "qemu" / "avyhook" / "AVYHOOK.dp32"),
+            ("Payload/avyhook/AVYHOOK_run.exe", project_root / "windows-host" / "qemu" / "avyhook" / "AVYHOOK_run.exe"),
+            ("Payload/avyhook/avyhook_scrub.exe", project_root / "windows-host" / "qemu" / "avyhook" / "avyhook_scrub.exe"),
+            ("Payload/avy-wiper-shield/AvyWiperShield.dll", project_root / "tools" / "avy-wiper-shield" / "AvyWiperShield.dll"),
+            ("Payload/avy-wiper-shield/AvySafeLaunch.exe", project_root / "tools" / "avy-wiper-shield" / "AvySafeLaunch.exe"),
+            ("Payload/avy-wiper-shield/AvyDllHarness.exe", project_root / "tools" / "avy-wiper-shield" / "AvyDllHarness.exe"),
+        ]
+        bundled = 0
+        for iso_dst, src_file in avy_files:
+            if src_file.is_file():
+                builder.add_file(iso_dst, src_file)
+                bundled += 1
+            else:
+                print(f"[WARN] Optional AvyVM tool missing: {src_file}")
+        print(f"[ OK ] Bundled AvyVM guest suite ({bundled}/{len(avy_files)} files)")
 
     file_count, total_bytes = builder.write_iso(args.output)
     print(f"[ OK ] Built ISO-9660+Joliet image: {args.output}")
