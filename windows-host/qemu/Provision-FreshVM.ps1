@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     Zero-touch fresh Windows 10 IoT Enterprise LTSC 2021 VM provisioner for AvyVM (QEMU 11.1.3 WHPX).
@@ -68,8 +68,12 @@ foreach ($req in @($QemuExe, $QemuImg, $OvmfCode, $OvmfVars, $SshKey, $SshPub)) 
 if (Get-Process qemu-system-x86_64 -ErrorAction SilentlyContinue) {
     throw "qemu-system-x86_64.exe is currently running. Stop AvyVM before provisioning."
 }
-if ((Test-Path -LiteralPath $BaseImg) -and -not $Force) {
-    throw "Existing VM disk found at $BaseImg. Re-run with -Force to wipe and rebuild from scratch."
+if ((Test-Path -LiteralPath $BaseImg) -and (Test-Path -LiteralPath $OvlImg) -and -not $Force) {
+    throw "Existing completed VM disks found at $BaseImg and $OvlImg. Re-run with -Force to wipe and rebuild from scratch."
+}
+if ((Test-Path -LiteralPath $BaseImg) -and -not (Test-Path -LiteralPath $OvlImg)) {
+    Write-Warn "Incomplete previous installation detected (base disk exists without session overlay) — cleaning up and starting fresh..."
+    $Force = $true
 }
 
 # 2. Auto-detect WIM/ESD Image Index for Windows 10 IoT Enterprise LTSC
@@ -209,14 +213,27 @@ $qemuArgs = @(
 
 $ssdt = Join-Path $QemuDir 'acpi\ssdt-thermal.aml'
 if (Test-Path -LiteralPath $ssdt) {
-    $qemuArgs += @('-acpitable', "file=$ssdt")
+    # Relative to $RtDir (windows-host\qemu-native\runtime-11.1.3) — avoids ':' drive-letter split in QEMU -acpitable
+    $qemuArgs += @('-acpitable', 'file=..\..\qemu\acpi\ssdt-thermal.aml')
 }
 $smbiosDir = Join-Path $QemuDir 'smbios'
 if (Test-Path -LiteralPath $smbiosDir) {
     foreach ($sb in (Get-ChildItem -Path $smbiosDir -Filter '*.bin' | Sort-Object Name)) {
-        $qemuArgs += @('-smbios', "file=$($sb.FullName)")
+        $qemuArgs += @('-smbios', "file=..\..\qemu\smbios\$($sb.Name)")
     }
 }
+
+# Build properly quoted Windows command-line string so paths/CPU strings with spaces never break in Start-Process
+function Format-WinArg {
+    param([string]$a)
+    if ($a -match '[\s"]') {
+        return '"' + ($a -replace '"', '\"') + '"'
+    }
+    return $a
+}
+$qemuArgString = ($qemuArgs | ForEach-Object { Format-WinArg $_ }) -join ' '
+$qemuErrLog = Join-Path $DiskDir 'qemu-provision-stderr.log'
+if (Test-Path -LiteralPath $qemuErrLog) { Remove-Item -LiteralPath $qemuErrLog -Force -ErrorAction SilentlyContinue }
 
 # Helper: Send QMP command over loopback TCP
 function Send-QmpCommand {
@@ -255,12 +272,15 @@ function Invoke-GuestSsh {
 # 6. Launch QEMU for unattended Windows 10 LTSC installation
 Write-Info "Launching custom QEMU 11.1.3 WHPX ($guestRam MiB RAM, $smp)..."
 Write-Info "Windows 10 LTSC will install automatically (typically 10-20 minutes). Do not close the VM window."
-$qemuProc = Start-Process -FilePath $QemuExe -ArgumentList $qemuArgs -WorkingDirectory $RtDir -PassThru
+$qemuProc = Start-Process -FilePath $QemuExe -ArgumentList $qemuArgString -WorkingDirectory $RtDir -RedirectStandardError $qemuErrLog -PassThru
 
 # Auto-press Enter/Space during UEFI "Press any key to boot from CD or DVD..." window
 Start-Sleep -Seconds 3
 foreach ($delay in @(2, 2, 2, 2)) {
-    if ($qemuProc.HasExited) { throw "QEMU exited unexpectedly during boot (exit code $($qemuProc.ExitCode))." }
+    if ($qemuProc.HasExited) {
+        $errDetail = if (Test-Path -LiteralPath $qemuErrLog) { (Get-Content -LiteralPath $qemuErrLog -Raw).Trim() } else { '' }
+        throw "QEMU exited unexpectedly during boot (exit code $($qemuProc.ExitCode)).`n$errDetail"
+    }
     Send-QmpCommand '{"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":"spc"}]}}' | Out-Null
     Start-Sleep -Seconds $delay
 }
