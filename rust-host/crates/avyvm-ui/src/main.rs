@@ -251,6 +251,19 @@ async fn api_status(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Resp
         let prof = st.load_profile()?;
         let lc = VmLifecycle::new(prof.clone(), &st.root);
         let mut status = lc.full_status(true);
+        let pwr_str = status["power_state"].as_str().unwrap_or("poweroff").to_string();
+        let qmp_ok = status["qmp"]["reachable"].as_bool().unwrap_or(false);
+        status["vm"] = json!({
+            "power_state": pwr_str,
+            "vm_name": prof.vm_name,
+            "qmp_reachable": qmp_ok,
+        });
+        let snap_count = SnapshotManager::from_root(&st.root)
+            .list()
+            .ok()
+            .and_then(|v| v["count"].as_u64())
+            .unwrap_or(0);
+        status["snapshot_count"] = json!(snap_count);
         let ssh_ok = status["ssh"]["reachable"].as_bool().unwrap_or(false);
         let dbg = if ssh_ok {
             SshClient::new(prof.clone())

@@ -132,7 +132,7 @@
     try {
       const st = await api("/api/status");
       lastStatus = st;
-      const power = st.vm?.power_state || "unknown";
+      const power = st.power_state || st.vm?.power_state || "unknown";
       const running = power === "running";
       const paused = power === "paused";
       const activeVm = running || paused;
@@ -183,8 +183,10 @@
       document.getElementById("ov-vm-name").textContent = st.vm_name || "Win10-LTSC-QEMU-Baseline";
       document.getElementById("ov-ssh").textContent = sshOk ? (st.ssh.guest_hostname || "CONNECTED") : "OFFLINE";
       document.getElementById("ov-ssh-host").textContent = `${st.ssh?.user || "Alex"}@${st.ssh?.host || "127.0.0.1"}:${st.ssh?.port || 2223}`;
-      document.getElementById("ov-ram").textContent = `${st.profile_summary?.qemu_memory_mb || 6144} MiB`;
-      document.getElementById("ov-cpu").textContent = st.profile_summary?.qemu_cpu_brand || "i7-9750H";
+      const memMb = Number(st.profile_summary?.qemu_memory_mb || 0);
+      document.getElementById("ov-ram").textContent = memMb >= 2048 ? `${memMb} MiB` : "Auto";
+      const cpuBrand = (st.profile_summary?.qemu_cpu_brand || "").trim();
+      document.getElementById("ov-cpu").textContent = (!cpuBrand || cpuBrand.toLowerCase() === "auto") ? "Auto (Intel SKU)" : cpuBrand;
       document.getElementById("ov-snaps").textContent = String(st.snapshot_count ?? 0);
 
       // Clip sync buttons
@@ -1014,7 +1016,8 @@
 
   async function captureAiViewport() {
     if (aiScreenInFlight) return;
-    if (lastStatus && lastStatus.vm?.power_state !== "running") return;
+    const curPower = lastStatus?.power_state || lastStatus?.vm?.power_state;
+    if (lastStatus && curPower !== "running") return;
     aiScreenInFlight = true;
     try {
       const blob = await api("/api/screenshot");
@@ -1254,6 +1257,6 @@
   logLine("AvyVM Control Center initialized");
   refreshAgentFeed(false);
   refreshStatus().then(() => {
-    if (lastStatus?.vm?.power_state === "running") captureScreen();
+    if ((lastStatus?.power_state || lastStatus?.vm?.power_state) === "running") captureScreen();
   });
 })();
